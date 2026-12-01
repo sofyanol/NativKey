@@ -34,7 +34,8 @@ public sealed class AppSettings
     public string ApiKey { get; set; } = string.Empty;
     public string Model { get; set; } = "gemini-3-flash-preview";
     public string TargetLanguage { get; set; } = "English";
-    public TranslationStyle DefaultStyle { get; set; } = TranslationStyle.AskPopup;
+    public bool SmartAutoDirection { get; set; } = true;
+    public TranslationStyle DefaultStyle { get; set; } = TranslationStyle.Casual;
 
     public string QuickHotkey { get; set; } = "Ctrl+Alt+T";
     public string CasualHotkey { get; set; } = "Ctrl+Alt+C";

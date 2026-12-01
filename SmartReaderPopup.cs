@@ -34,6 +34,7 @@ public sealed class SmartReaderPopup : Form
     private bool _closing;
     private Point _dragStart;
     private bool _dragging;
+    private readonly Rectangle _targetBounds;
 
     public SmartReaderPopup(
         Point cursorPos,
@@ -54,9 +55,9 @@ public sealed class SmartReaderPopup : Form
         // Smart adaptive sizing based on content length
         var (w, h) = sourceText.Length switch
         {
-            <= 45 => (450, 265),
-            <= 380 => (540, 355),
-            _ => (650, 510)
+            <= 45 => (430, 220),
+            <= 380 => (530, 325),
+            _ => (650, 500)
         };
 
         FormBorderStyle = FormBorderStyle.None;
@@ -83,6 +84,7 @@ public sealed class SmartReaderPopup : Form
         var x = Math.Clamp(cursorPos.X - w / 2, screen.Left + 14, screen.Right - w - 14);
         var y = Math.Clamp(cursorPos.Y + 14, screen.Top + 14, screen.Bottom - h - 14);
         Location = new Point(x, y);
+        _targetBounds = new Rectangle(x, y, w, h);
 
         // Header
         _headerPanel = new Panel
@@ -295,8 +297,17 @@ public sealed class SmartReaderPopup : Form
 
         Shown += async (_, _) =>
         {
-            _animTimer.Start();
-            await TranslateNowAsync();
+            var translateTask = TranslateNowAsync();
+            var orb = new MorphOrbForm(_targetBounds, () =>
+            {
+                if (!IsDisposed)
+                {
+                    Opacity = 0.98;
+                    _animTimer.Start();
+                }
+            });
+            orb.StartMorph();
+            await translateTask;
         };
     }
 

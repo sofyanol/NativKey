@@ -187,7 +187,7 @@ public sealed class TrayAppContext : ApplicationContext
             }
 
             var effectiveStyle = requestedStyle;
-            var targetLang = _settings.TargetLanguage;
+            var targetLang = GeminiTranslator.ResolveSmartTargetLanguage(capturedText, _settings);
             var openReader = forceReader;
 
             if (!forceReader && effectiveStyle == TranslationStyle.AskPopup)

@@ -10,32 +10,50 @@ public sealed class GeminiTranslator
         Timeout = TimeSpan.FromSeconds(30)
     };
 
-    private static string BuildSystemPrompt(string targetLanguage, TranslationStyle style, bool forReader, int sourceLength)
+    public static bool ContainsArabic(string text)
+    {
+        foreach (var ch in text)
+        {
+            if (ch is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\u08A0' and <= '\u08FF')
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static string ResolveSmartTargetLanguage(string sourceText, AppSettings settings)
+    {
+        if (!settings.SmartAutoDirection)
+        {
+            return settings.TargetLanguage;
+        }
+
+        if (ContainsArabic(sourceText))
+        {
+            return settings.TargetLanguage.Equals("Arabic", StringComparison.OrdinalIgnoreCase)
+                ? "English"
+                : settings.TargetLanguage;
+        }
+
+        return "Arabic";
+    }
+
+    private static string BuildSystemPrompt(string targetLanguage, TranslationStyle style, bool forReader)
     {
         var toneDesc = style == TranslationStyle.Professional
             ? $"polished, clear, natural, professional {targetLanguage} suitable for emails, business messages, and formal communication"
-            : $"natural, everyday, casual {targetLanguage}—the way native speakers actually talk and text";
-
-        if (forReader && sourceLength <= 45)
-        {
-            return $"""
-                You are an expert bilingual dictionary and AI translator.
-                Translate the user's word or short phrase into {targetLanguage} ({toneDesc}).
-                Format cleanly in plain text (no markdown # or **):
-                Line 1: The best natural translation.
-                Line 2: A brief 1-sentence explanation of meaning/nuance in {targetLanguage}.
-                Line 3: One short natural example sentence.
-                """;
-        }
+            : $"natural, everyday, casual {targetLanguage}—the way native speakers actually talk";
 
         if (forReader)
         {
             return $"""
                 You are an expert native {targetLanguage} translator.
-                Translate the user's text accurately and naturally into {toneDesc}.
+                Translate the user's text (whether a single word, phrase, or full article) directly and naturally into {toneDesc}.
                 Rules:
-                - Preserve paragraph breaks, structure, lists, and meaning cleanly.
-                - Output ONLY the translated {targetLanguage} text in clean plain text (no markdown ** or ##, no intro/outro).
+                - For a single word or short phrase, output ONLY the direct {targetLanguage} translation (never add definitions, explanations, or example sentences).
+                - For paragraphs or articles, preserve paragraph breaks and structure cleanly.
+                - Output ONLY the translated {targetLanguage} text. No markdown (** or ##), no quotes, no intro/outro.
                 """;
         }
 
@@ -64,7 +82,7 @@ public sealed class GeminiTranslator
         }
 
         var lang = string.IsNullOrWhiteSpace(targetLanguage) ? "English" : targetLanguage.Trim();
-        var systemPrompt = BuildSystemPrompt(lang, style, forReader, text.Trim().Length);
+        var systemPrompt = BuildSystemPrompt(lang, style, forReader);
 
         var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey.Trim())}";
 

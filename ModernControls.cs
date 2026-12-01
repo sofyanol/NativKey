@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 
@@ -223,10 +224,11 @@ public sealed class ModernInputBox : Control
     public TextBox InnerTextBox => _inner;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    [AllowNull]
     public override string Text
     {
         get => _inner.Text;
-        set => _inner.Text = value;
+        set => _inner.Text = value ?? string.Empty;
     }
 
     public ModernInputBox(string initialText = "", bool isPassword = false, bool readOnly = false, bool centerText = false)
