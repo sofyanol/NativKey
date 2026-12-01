@@ -1,67 +1,76 @@
 <div align="center">
 
-![QuickTranslate AI Banner](assets/banner.jpg)
+![QuickTranslate AI v2.0 Banner](assets/banner.jpg)
 
 # ✦ QuickTranslate AI
 
-**Ultra-lightweight Windows background utility for instant, natural English translation powered by Google Gemini.**
+**Ultra-lightweight Windows background utility for instant, natural multi-language AI translation & smart reading — powered by Google Gemini.**
 
-[![Download Installer](https://img.shields.io/badge/Installer-QuickTranslateAI--Setup.exe-E07A5F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe)
-[![Download Portable EXE](https://img.shields.io/badge/Standalone-QuickTranslateAI.exe-6366F1?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI)
+[![Download Installer](https://img.shields.io/badge/Installer-QuickTranslateAI--Setup.exe-6366F1?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe)
+[![Download Portable EXE](https://img.shields.io/badge/Standalone-QuickTranslateAI.exe-38BDF8?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe)
+[![Version](https://img.shields.io/badge/Release-v2.0.0-F472B6?style=for-the-badge)](https://github.com/sofyanol/QuickTranslateAI/releases/latest)
 [![AI](https://img.shields.io/badge/Powered%20By-Google%20Gemini-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://aistudio.google.com/)
 [![Donate with PayPal](https://img.shields.io/badge/☕_Support-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/ncp/payment/HZXA4F94TEA2A)
 [![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](LICENSE)
 
-[Download Installer (.exe)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe) • [Standalone (.exe)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) • [Visual Tour](#-visual-tour) • [Shortcuts](#-global-shortcuts) • [☕ Support](#-support-the-project)
+[Download Installer (.exe)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe) • [Standalone (.exe)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) • [What's New](#-whats-new-in-v200) • [Visual Tour](#-visual-tour) • [Shortcuts](#-global-shortcuts) • [☕ Support](#-support-the-project)
 
 </div>
 
 ---
 
-## ✨ Why QuickTranslate AI?
+## 🔥 What's New in v2.0.0
 
-Traditional translators sound stiff, literal, and robotic. **QuickTranslate AI** runs silently in your Windows system tray (`~163 KB` native executable, zero Electron/browser overhead) and translates whatever you're typing in **any app** (WhatsApp, Discord, Chrome, Brave, Slack, Word, VS Code) into **native-sounding English** — either **Casual** or **Professional** — and replaces it right in place.
+| Feature | What It Does |
+| :--- | :--- |
+| **🌍 Multi-Language + Primary Default** | Translate into **any language** (English, Arabic, French, Spanish, German, Turkish, Japanese, Korean, or custom). Set your permanent default language and switch on the fly with `Tab`. |
+| **📖 Smart Adaptive Reader (`Ctrl+Alt+R`)** | Highlight a **single word** or a **full-page article** on any webpage/PDF—opens an intelligent, self-sizing AI reader window with dictionary explanations for words and clean multi-paragraph layout for long text. |
+| **✦ Aurora AI Visuals & 60fps Motion** | Redesigned midnight-obsidian UI with rotating Indigo/Cyan/Rose aurora borders, twinkling 4-point vector stars, animated pill toggle switches, and silky-smooth scale/slide/fade animations. |
 
 ---
 
 ## 📸 Visual Tour
 
 ### ✦ Non-Focus-Stealing Starry Prompt
-Press **`Ctrl + Alt + T`** anywhere. Your text stays highlighted in your app while a smooth, 60fps animated starry prompt (`Translate selected text?`) glides in near your cursor.
+Press **`Ctrl + Alt + T`** anywhere. Your text stays highlighted in your app while a 60fps animated starry prompt glides in with a live target-language pill (`→ English ⌄`) and three instant actions: **`Casual [1]`**, **`Pro [2]`**, and **`Read View [3]`**.
 
-![Starry Confirm Popup Showcase](assets/showcase-star-prompt.jpg)
+![Starry Prompt v2.0 Showcase](assets/showcase-star-prompt.jpg)
+
+---
+
+### 📖 Smart Adaptive Reader Window
+Highlight any read-only text—from a single unfamiliar word to an entire webpage—and press **`Ctrl + Alt + R`** (or click **`Read View [3]`**). The reader adapts its size automatically, lets you switch between `Casual` / `Professional` or change target languages on the spot, and copies with one click.
+
+![Smart Adaptive Reader Showcase](assets/showcase-reader.jpg)
 
 ---
 
 ### 🎭 Two Distinct AI Tones: Casual vs. Professional
-Whether you're chatting with friends on Discord or writing an executive email on Outlook/Slack, Gemini adapts the phrasing, idioms, and tone naturally.
+Whether you're chatting with friends on Discord/WhatsApp or drafting an executive email, Gemini adapts idioms, contractions, and tone naturally—never stiff or robotic.
 
 ![Casual vs Professional Comparison](assets/showcase-tones.jpg)
 
 ---
 
 ### ⚡ 3-Step Instant Workflow
-Type in any language or dialect (Arabic Gulf, Egyptian, Levantine, MSA, or any world language) → press one shortcut → replaced in-place in under a second.
+Type or highlight in any language or dialect (Arabic Gulf, Egyptian, Levantine, MSA, or any world language) → press one shortcut → translated in under a second.
 
 ![3-Step Visual Workflow](assets/showcase-workflow.jpg)
 
 ---
 
-### 🎛️ Sleek Dark-Mode Settings
-Native Windows 11 dark title bar, rounded cards, one-click connection test, and full hotkey customization.
+### 🎛️ Aurora Dark-Mode Settings
+Native Windows 11 dark title bar, twinkling header stars, animated pill toggle switches, one-click connection test, and full customization for all 4 global hotkeys and your primary target language.
 
 ![Modern Dark Settings UI](assets/showcase-settings.jpg)
 
 ---
 
-## 🚀 Key Features
+## 🌍 Supported Target Languages
 
-- **⚡ Instant In-Place Translation**: Captures selected text (or auto-selects the active input field) and replaces it seamlessly without switching windows.
-- **✦ 60fps Per-Pixel Alpha Animations**: Built with Win32 `UpdateLayeredWindow` (`32bppPArgb`) for razor-sharp anti-aliased corners, soft drop shadows, twinkling vector stars, and silky-smooth scale/slide/fade transitions.
-- **🔑 Personal Google Account (Free Tier)**: Connects directly to Google Gemini (`gemini-3-flash-preview`, `gemini-3.1-flash-lite`, or `gemini-3.1-pro-preview`) using your personal Google AI Studio API key.
-- **📋 Clipboard-Safe**: Automatically saves and restores your previous clipboard content after pasting.
-- **🪶 Featherweight Native App**: Pure .NET 10 WinForms + Win32 APIs (`RegisterHotKey`, `SendInput`, `WH_KEYBOARD_LL`, DWM dark mode) with zero external dependencies.
+Set your permanent **Default Target Language** in Settings or the System Tray menu, and switch anytime inside the Starry Prompt (`Tab`) or Smart Reader:
+
+> `English` • `Arabic` • `French` • `Spanish` • `German` • `Turkish` • `Japanese` • `Korean` • `Chinese (Simplified)` • `Italian` • `Portuguese` • `Russian` • `+ Any Custom Language`
 
 ---
 
@@ -72,7 +81,7 @@ Native Windows 11 dark title bar, rounded cards, one-click connection test, and 
 | **`Ctrl + Alt + T`** | **Quick Translate** | Highlights text & opens the animated Starry Prompt (`Casual` / `Pro` / `Read View` + Language) |
 | **`Ctrl + Alt + C`** | **Direct Casual** | Instantly translates & replaces in natural everyday tone |
 | **`Ctrl + Alt + P`** | **Direct Professional** | Instantly translates & replaces in polished business tone |
-| **`Ctrl + Alt + R`** | **Smart Reader Window** | Opens an adaptive AI reader window for any selected word, paragraph, or full page |
+| **`Ctrl + Alt + R`** | **Smart Reader Window** | Opens the adaptive AI reader window for any selected word, paragraph, or full page |
 
 > Every shortcut is customizable inside **Settings** by clicking the box and pressing your preferred key combo.
 
@@ -84,7 +93,7 @@ Native Windows 11 dark title bar, rounded cards, one-click connection test, and 
    * **Option A — Windows Installer (Recommended)**: Download [**`QuickTranslateAI-Setup.exe`**](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe) to install with Desktop/Start Menu shortcuts, Windows startup option, and Add/Remove Programs uninstaller.
    * **Option B — Standalone Portable**: Download [**`QuickTranslateAI.exe`**](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) and run directly with zero installation.
 2. Click the **Google AI Studio** link in Settings to create a free API key with your personal Google account.
-3. Paste your key, click **Test Connection**, and hit **Save Settings**.
+3. Paste your key, choose your primary target language, click **Test Connection**, and hit **Save Settings**.
 
 ---
 
