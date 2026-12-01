@@ -13,7 +13,7 @@ internal sealed class SmoothReaderCanvas : Control
     private int _contentHeight;
     private bool _hoverScroll;
     private readonly List<(string Line, float Y, float Height)> _layoutLines = [];
-    private Font _activeFont = new("Segoe UI", 10.8F);
+    private Font _activeFont = new("Inter", 11.4F);
 
     public int IdealContentHeight => _contentHeight;
 
@@ -26,8 +26,8 @@ internal sealed class SmoothReaderCanvas : Control
             ControlStyles.UserPaint,
             true);
 
-        BackColor = Color.FromArgb(26, 28, 40);
-        Padding = new Padding(18, 14, 18, 14);
+        BackColor = Color.FromArgb(22, 24, 34);
+        Padding = new Padding(22, 18, 22, 18);
 
         MouseWheel += (_, e) =>
         {
@@ -95,8 +95,7 @@ internal sealed class SmoothReaderCanvas : Control
 
     public int MeasureIdealHeightForWidth(int targetWidth)
     {
-        var oldW = Width;
-        if (oldW != targetWidth)
+        if (Width != targetWidth)
         {
             Width = targetWidth;
         }
@@ -109,7 +108,7 @@ internal sealed class SmoothReaderCanvas : Control
         _layoutLines.Clear();
         if (string.IsNullOrEmpty(_text) || Width <= 40)
         {
-            _contentHeight = 44;
+            _contentHeight = 48;
             return;
         }
 
@@ -159,7 +158,7 @@ internal sealed class SmoothReaderCanvas : Control
                 y += stepH;
             }
 
-            y += 8f; // Clean paragraph gap
+            y += 8f;
         }
 
         _contentHeight = (int)Math.Ceiling(y - 8f + Padding.Bottom);
@@ -172,7 +171,13 @@ internal sealed class SmoothReaderCanvas : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
-        var fg = _isError ? Color.FromArgb(248, 113, 113) : Color.FromArgb(241, 243, 250);
+        // Subtle 1px dark border around pure card
+        using (var borderPen = new Pen(Color.FromArgb(52, 57, 82), 1f))
+        {
+            g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
+        }
+
+        var fg = _isError ? Color.FromArgb(248, 113, 113) : Color.FromArgb(242, 244, 250);
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter;
         if (_isCompactWord && !_isError && _layoutLines.Count <= 2)
         {
@@ -187,7 +192,6 @@ internal sealed class SmoothReaderCanvas : Control
             flags |= TextFormatFlags.Left;
         }
 
-        // Vertically center single-word results if container is slightly taller
         var extraY = (_isCompactWord && _contentHeight < Height) ? (Height - _contentHeight) / 2f : 0f;
 
         foreach (var (line, y, h) in _layoutLines)
@@ -199,7 +203,7 @@ internal sealed class SmoothReaderCanvas : Control
             TextRenderer.DrawText(g, line, _activeFont, rect, fg, flags);
         }
 
-        // Sleek 5px dark rounded pill scrollbar (only when content overflows)
+        // Sleek 5px dark rounded pill scrollbar when overflowing
         if (_contentHeight > Height)
         {
             var trackH = Height - 16f;
@@ -225,37 +229,21 @@ internal sealed class SmoothReaderCanvas : Control
 
 public sealed class SmartReaderPopup : Form
 {
-    private static readonly Color BgDark = Color.FromArgb(20, 21, 30);
-    private static readonly Color HeaderBg = Color.FromArgb(24, 26, 38);
-    private static readonly Color BodyBg = Color.FromArgb(26, 28, 40);
-    private static readonly Color BorderColor = Color.FromArgb(54, 59, 84);
-    private static readonly Color TextPrimary = Color.FromArgb(243, 244, 250);
-    private static readonly Color TextMuted = Color.FromArgb(156, 163, 184);
-    private static readonly Color AuroraIndigo = Color.FromArgb(99, 102, 241);
-    private static readonly Color AuroraCoral = Color.FromArgb(244, 114, 182);
-    private static readonly Color AuroraCyan = Color.FromArgb(56, 189, 248);
+    private static readonly Color BodyBg = Color.FromArgb(22, 24, 34);
 
     private readonly GeminiTranslator _translator;
     private readonly string _sourceText;
+    private readonly TranslationStyle _style;
+    private readonly string _targetLanguage;
     private readonly string _apiKey;
     private readonly string _model;
 
     private readonly System.Windows.Forms.Timer _animTimer;
-    private readonly Panel _headerPanel;
     private readonly SmoothReaderCanvas _canvas;
-    private readonly Label _statusLabel;
-    private readonly SmoothButton _toneButton;
-    private readonly SmoothButton _langButton;
-    private readonly SmoothButton _copyButton;
 
-    private TranslationStyle _currentStyle;
-    private string _currentLanguage;
     private string _lastTranslatedText = string.Empty;
-    private float _starPhase;
-    private bool _isLoading = true;
     private bool _closing;
-    private Point _dragStart;
-    private bool _dragging;
+    private bool _readyForDeactivate;
     private readonly Point _anchorCursor;
     private readonly Rectangle _initialBounds;
     private int _targetWidth;
@@ -272,18 +260,18 @@ public sealed class SmartReaderPopup : Form
     {
         _anchorCursor = cursorPos;
         _sourceText = sourceText;
-        _currentStyle = initialStyle == TranslationStyle.AskPopup ? TranslationStyle.Casual : initialStyle;
-        _currentLanguage = initialLanguage;
+        _style = initialStyle == TranslationStyle.AskPopup ? TranslationStyle.Casual : initialStyle;
+        _targetLanguage = initialLanguage;
         _translator = translator;
         _apiKey = apiKey;
         _model = model;
 
         var (w, h) = sourceText.Length switch
         {
-            <= 35 => (340, 198),
-            <= 240 => (480, 260),
-            <= 600 => (560, 360),
-            _ => (660, 480)
+            <= 35 => (280, 90),
+            <= 240 => (440, 160),
+            <= 600 => (540, 280),
+            _ => (650, 420)
         };
         _targetWidth = w;
         _targetHeight = h;
@@ -294,8 +282,7 @@ public sealed class SmartReaderPopup : Form
         TopMost = true;
         DoubleBuffered = true;
         KeyPreview = true;
-        BackColor = BgDark;
-        ForeColor = TextPrimary;
+        BackColor = BodyBg;
         Size = new Size(w, h);
         Opacity = 0;
 
@@ -314,146 +301,25 @@ public sealed class SmartReaderPopup : Form
         Location = new Point(x, y);
         _initialBounds = new Rectangle(x, y, w, h);
 
-        // Header
-        _headerPanel = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 44,
-            BackColor = HeaderBg,
-            Padding = new Padding(44, 0, 10, 0),
-            Cursor = Cursors.SizeAll
-        };
-        _headerPanel.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            VectorIcons.DrawTwinklingStarCluster(e.Graphics, 14, 13, _starPhase, AuroraCyan, AuroraCoral);
-            using var pen = new Pen(BorderColor, 1);
-            e.Graphics.DrawLine(pen, 0, _headerPanel.Height - 1, _headerPanel.Width, _headerPanel.Height - 1);
-        };
-        _headerPanel.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { _dragging = true; _dragStart = e.Location; } };
-        _headerPanel.MouseMove += (_, e) => { if (_dragging) Location = new Point(Left + e.X - _dragStart.X, Top + e.Y - _dragStart.Y); };
-        _headerPanel.MouseUp += (_, _) => _dragging = false;
-
-        var closeBtn = new SmoothButton("×")
-        {
-            Dock = DockStyle.Right,
-            Width = 32,
-            Height = 28,
-            NormalColor = HeaderBg,
-            HoverColor = Color.FromArgb(52, 56, 74),
-            TextColor = TextMuted,
-            Font = new Font("Segoe UI", 12F, FontStyle.Bold),
-            Margin = new Padding(0, 7, 0, 7)
-        };
-        closeBtn.Click += (_, _) => BeginClose();
-
-        _statusLabel = new Label
-        {
-            Text = $"Translating to {_currentLanguage}...",
-            Dock = DockStyle.Fill,
-            ForeColor = TextPrimary,
-            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-            UseMnemonic = false,
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        _statusLabel.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { _dragging = true; _dragStart = e.Location; } };
-        _statusLabel.MouseMove += (_, e) => { if (_dragging) Location = new Point(Left + e.X - _dragStart.X, Top + e.Y - _dragStart.Y); };
-        _statusLabel.MouseUp += (_, _) => _dragging = false;
-
-        _headerPanel.Controls.Add(_statusLabel);
-        _headerPanel.Controls.Add(closeBtn);
-
-        // Sleek custom-painted reading canvas (zero ugly white scrollbar!)
+        // Pure, distraction-free translation card (no header, no footer buttons)
         _canvas = new SmoothReaderCanvas
         {
             Dock = DockStyle.Fill,
             BackColor = BodyBg
         };
-        _canvas.SetContent("Translating...", isRtl: false, isError: false, isCompactWord: sourceText.Length <= 35);
-
-        // Footer
-        var footer = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 48,
-            BackColor = HeaderBg,
-            Padding = new Padding(12, 8, 12, 8)
-        };
-        footer.Paint += (_, e) =>
-        {
-            using var pen = new Pen(BorderColor, 1);
-            e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0);
-        };
-
-        _toneButton = new SmoothButton(GetToneLabel())
-        {
-            Dock = DockStyle.Left,
-            Width = 88,
-            NormalColor = Color.FromArgb(37, 40, 56),
-            HoverColor = Color.FromArgb(52, 57, 78),
-            TextColor = TextPrimary,
-            Font = new Font("Segoe UI", 8.6F, FontStyle.Bold)
-        };
-        _toneButton.Click += async (_, _) =>
-        {
-            _currentStyle = _currentStyle == TranslationStyle.Casual ? TranslationStyle.Professional : TranslationStyle.Casual;
-            _toneButton.Text = GetToneLabel();
-            _toneButton.Invalidate();
-            await TranslateNowAsync();
-        };
-
-        _langButton = new SmoothButton($"→ {_currentLanguage} ⌄")
-        {
-            Dock = DockStyle.Left,
-            Width = 114,
-            NormalColor = Color.FromArgb(34, 37, 54),
-            HoverColor = Color.FromArgb(50, 55, 82),
-            TextColor = Color.FromArgb(205, 224, 255),
-            Font = new Font("Segoe UI", 8.6F, FontStyle.Bold)
-        };
-        _langButton.Click += async (_, _) =>
-        {
-            var idx = Array.FindIndex(AppSettings.SupportedLanguages, l => l.Equals(_currentLanguage, StringComparison.OrdinalIgnoreCase));
-            idx = (idx + 1) % AppSettings.SupportedLanguages.Length;
-            _currentLanguage = AppSettings.SupportedLanguages[idx];
-            _langButton.Text = $"→ {_currentLanguage} ⌄";
-            _langButton.Invalidate();
-            await TranslateNowAsync();
-        };
-
-        _copyButton = new SmoothButton("Copy")
-        {
-            Dock = DockStyle.Right,
-            Width = 82,
-            NormalColor = AuroraIndigo,
-            HoverColor = Color.FromArgb(124, 127, 252),
-            TextColor = Color.White,
-            Font = new Font("Segoe UI", 8.8F, FontStyle.Bold)
-        };
-        _copyButton.Click += async (_, _) => await CopyResultAsync();
-
-        var spacer = new Panel { Dock = DockStyle.Left, Width = 6, BackColor = HeaderBg };
-
-        footer.Controls.Add(_copyButton);
-        footer.Controls.Add(_langButton);
-        footer.Controls.Add(spacer);
-        footer.Controls.Add(_toneButton);
-
+        _canvas.SetContent("✦", isRtl: false, isError: false, isCompactWord: true);
         Controls.Add(_canvas);
-        Controls.Add(footer);
-        Controls.Add(_headerPanel);
 
         _animTimer = new System.Windows.Forms.Timer { Interval = 8 }; // 120fps
         _animTimer.Tick += (_, _) =>
         {
-            _starPhase += 0.06f;
             if (!_closing && Opacity < 0.98)
             {
-                Opacity = Math.Min(0.98, Opacity + 0.09);
+                Opacity = Math.Min(0.98, Opacity + 0.10);
             }
             else if (_closing)
             {
-                Opacity = Math.Max(0, Opacity - 0.11);
+                Opacity = Math.Max(0, Opacity - 0.14);
                 if (Opacity <= 0.02)
                 {
                     _animTimer.Stop();
@@ -462,31 +328,34 @@ public sealed class SmartReaderPopup : Form
                 }
             }
 
-            // Smooth 120fps adaptive resize to fit exact translation size
             if (Width != _targetWidth || Height != _targetHeight)
             {
-                var nw = Width + (int)Math.Round((_targetWidth - Width) * 0.22);
-                var nh = Height + (int)Math.Round((_targetHeight - Height) * 0.22);
+                var nw = Width + (int)Math.Round((_targetWidth - Width) * 0.24);
+                var nh = Height + (int)Math.Round((_targetHeight - Height) * 0.24);
                 if (Math.Abs(_targetWidth - nw) <= 2) nw = _targetWidth;
                 if (Math.Abs(_targetHeight - nh) <= 2) nh = _targetHeight;
                 Size = new Size(nw, nh);
             }
-
-            if (_isLoading)
-            {
-                _headerPanel.Invalidate(new Rectangle(10, 10, 32, 30));
-            }
         };
 
-        KeyDown += async (_, e) =>
+        KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Escape)
             {
                 BeginClose();
             }
-            else if (e.Control && e.KeyCode == Keys.C)
+            else if (e.Control && e.KeyCode == Keys.C && !string.IsNullOrWhiteSpace(_lastTranslatedText))
             {
-                await CopyResultAsync();
+                try { Clipboard.SetDataObject(_lastTranslatedText, copy: true, retryTimes: 4, retryDelay: 20); } catch { }
+            }
+        };
+
+        // Clicking anywhere outside with the mouse dismisses smoothly!
+        Deactivate += (_, _) =>
+        {
+            if (_readyForDeactivate)
+            {
+                BeginClose();
             }
         };
 
@@ -498,6 +367,8 @@ public sealed class SmartReaderPopup : Form
                 if (!IsDisposed)
                 {
                     Opacity = 0.98;
+                    Activate();
+                    _readyForDeactivate = true;
                     _animTimer.Start();
                 }
             });
@@ -513,63 +384,35 @@ public sealed class SmartReaderPopup : Form
         NativeMethods.EnableRoundedCorners(Handle);
     }
 
-    private string GetToneLabel() => _currentStyle == TranslationStyle.Professional ? "Pro" : "Casual";
-
-    private async Task CopyResultAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_lastTranslatedText)) return;
-        try
-        {
-            Clipboard.SetDataObject(_lastTranslatedText, copy: true, retryTimes: 5, retryDelay: 20);
-            _copyButton.Text = "✓ Copied";
-            _copyButton.NormalColor = Color.FromArgb(16, 185, 129);
-            _copyButton.Invalidate();
-            await Task.Delay(1100);
-            if (!IsDisposed)
-            {
-                _copyButton.Text = "Copy";
-                _copyButton.NormalColor = AuroraIndigo;
-                _copyButton.Invalidate();
-            }
-        }
-        catch { }
-    }
-
     private async Task TranslateNowAsync()
     {
-        _isLoading = true;
-        _statusLabel.Text = $"Translating to {_currentLanguage}...";
-        _canvas.SetContent("Translating...", isRtl: false, isError: false, isCompactWord: _sourceText.Length <= 35);
-
         try
         {
             var translated = await _translator.TranslateAsync(
                 _sourceText,
-                _currentStyle,
-                _currentLanguage,
+                _style,
+                _targetLanguage,
                 _apiKey,
                 _model,
                 forReader: true);
 
             if (IsDisposed) return;
-            _isLoading = false;
             _lastTranslatedText = translated;
-            _statusLabel.Text = $"{_currentLanguage}  •  {GetToneLabel()}";
 
-            var isRtl = _currentLanguage.Equals("Arabic", StringComparison.OrdinalIgnoreCase) || GeminiTranslator.ContainsArabic(translated);
+            var isRtl = _targetLanguage.Equals("Arabic", StringComparison.OrdinalIgnoreCase) || GeminiTranslator.ContainsArabic(translated);
             var isCompact = _sourceText.Length <= 35 && translated.Length <= 45 && !translated.Contains('\n');
             _canvas.SetContent(translated, isRtl: isRtl, isError: false, isCompactWord: isCompact);
 
-            // Dynamically adapt window size to exact text length
             var idealW = translated.Length switch
             {
-                <= 35 => 330,
-                <= 220 => 460,
+                <= 25 => 260,
+                <= 60 => 360,
+                <= 240 => 460,
                 <= 600 => 560,
-                _ => 660
+                _ => 650
             };
             var contentH = _canvas.MeasureIdealHeightForWidth(idealW);
-            var totalH = Math.Clamp(contentH + 92, 175, 580);
+            var totalH = Math.Clamp(contentH + 4, 68, 540);
 
             var screen = Screen.FromPoint(_anchorCursor).WorkingArea;
             _targetWidth = Math.Min(idealW, screen.Width - 28);
@@ -578,11 +421,9 @@ public sealed class SmartReaderPopup : Form
         catch (Exception ex)
         {
             if (IsDisposed) return;
-            _isLoading = false;
-            _statusLabel.Text = "Translation error";
             _canvas.SetContent(ex.Message, isRtl: false, isError: true, isCompactWord: false);
-            _targetWidth = 440;
-            _targetHeight = 220;
+            _targetWidth = 420;
+            _targetHeight = 120;
         }
     }
 
@@ -598,10 +439,7 @@ public sealed class SmartReaderPopup : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
-        {
-            _animTimer.Dispose();
-        }
+        if (disposing) _animTimer.Dispose();
         base.Dispose(disposing);
     }
 }
