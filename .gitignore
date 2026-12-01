@@ -2,6 +2,9 @@ bin/
 obj/
 dist/
 dist-standalone/
+dist-setup/
+installer/bin/
+installer/obj/
 .vs/
 *.user
 *.suo

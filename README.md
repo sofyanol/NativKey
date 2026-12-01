@@ -6,13 +6,14 @@
 
 **Ultra-lightweight Windows background utility for instant, natural English translation powered by Google Gemini.**
 
-[![Download EXE](https://img.shields.io/badge/Download-QuickTranslateAI.exe%20(Standalone)-E07A5F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe)
+[![Download Installer](https://img.shields.io/badge/Installer-QuickTranslateAI--Setup.exe-E07A5F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe)
+[![Download Portable EXE](https://img.shields.io/badge/Standalone-QuickTranslateAI.exe-6366F1?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI)
-[![Runtime](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![AI](https://img.shields.io/badge/Powered%20By-Google%20Gemini-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://aistudio.google.com/)
+[![Donate with PayPal](https://img.shields.io/badge/☕_Support-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/ncp/payment/HZXA4F94TEA2A)
 [![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](LICENSE)
 
-[Download Standalone .exe](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) • [Features](#-key-features) • [Visual Tour](#-visual-tour) • [Shortcuts](#-global-shortcuts) • [Quick Start](#-quick-start)
+[Download Installer (.exe)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe) • [Standalone (.exe)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) • [Visual Tour](#-visual-tour) • [Shortcuts](#-global-shortcuts) • [☕ Support](#-support-the-project)
 
 </div>
 
@@ -78,10 +79,11 @@ Native Windows 11 dark title bar, rounded cards, one-click connection test, and 
 
 ## 🛠️ Quick Start
 
-1. Download **`QuickTranslateAI.exe`** directly from the [Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) — **single standalone `.exe`, no installation or runtime required** (or grab the lightweight `.zip` if you already have .NET 10 Desktop Runtime).
-2. Double-click **`QuickTranslateAI.exe`** to start it in your Windows system tray.
-3. Click the **Google AI Studio** link in Settings to create a free API key with your personal Google account.
-4. Paste your key, click **Test Connection**, and hit **Save Settings**.
+1. Choose your preferred download from the [Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest):
+   * **Option A — Windows Installer (Recommended)**: Download [**`QuickTranslateAI-Setup.exe`**](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe) to install with Desktop/Start Menu shortcuts, Windows startup option, and Add/Remove Programs uninstaller.
+   * **Option B — Standalone Portable**: Download [**`QuickTranslateAI.exe`**](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) and run directly with zero installation.
+2. Click the **Google AI Studio** link in Settings to create a free API key with your personal Google account.
+3. Paste your key, click **Test Connection**, and hit **Save Settings**.
 
 ---
 
@@ -92,6 +94,22 @@ git clone https://github.com/sofyanol/QuickTranslateAI.git
 cd QuickTranslateAI
 dotnet publish -c Release -o dist
 ```
+
+---
+
+## ☕ Support the Project
+
+If **QuickTranslate AI** helps you communicate faster and more naturally, please consider supporting its ongoing development and maintenance!
+
+<div align="center">
+
+[![Donate with PayPal](https://www.paypalobjects.com/en_US/i/btn/btn_donateCC_LG.gif)](https://www.paypal.com/ncp/payment/HZXA4F94TEA2A)
+
+[![Donate via PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/ncp/payment/HZXA4F94TEA2A)
+
+*Your contributions help keep this project 100% free, privacy-first, and ad-free.*
+
+</div>
 
 ---
 
