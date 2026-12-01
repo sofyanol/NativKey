@@ -2,66 +2,81 @@
 
 ![QuickTranslate AI Banner](assets/banner.jpg)
 
-# QuickTranslate AI
+# ✦ QuickTranslate AI
 
 **Ultra-lightweight Windows background utility for instant, natural English translation powered by Google Gemini.**
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square&logo=windows)](https://github.com/sofyanol/QuickTranslateAI)
-[![Runtime](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
-[![AI](https://img.shields.io/badge/Powered%20By-Google%20Gemini-4285F4?style=flat-square&logo=googlegemini)](https://aistudio.google.com/)
-[![License](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI)
+[![Runtime](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![AI](https://img.shields.io/badge/Powered%20By-Google%20Gemini-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://aistudio.google.com/)
+[![Size](https://img.shields.io/badge/Size-~163%20KB-E07A5F?style=for-the-badge)](https://github.com/sofyanol/QuickTranslateAI/releases/latest)
+[![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](LICENSE)
+
+[Download Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest) • [Features](#-key-features) • [Visual Tour](#-visual-tour) • [Shortcuts](#-global-shortcuts) • [Quick Start](#-quick-start)
 
 </div>
 
 ---
 
-## Why QuickTranslate AI?
+## ✨ Why QuickTranslate AI?
 
-Traditional machine translation sounds stiff, literal, and unnatural. **QuickTranslate AI** runs silently in your Windows system tray (`~163 KB` native executable, zero Electron/browser overhead) and translates whatever you're typing in **any app** (WhatsApp, Discord, Chrome, Slack, Word, VS Code) into **native-sounding English** — either **Casual** or **Professional** — and replaces it right in place.
+Traditional translators sound stiff, literal, and robotic. **QuickTranslate AI** runs silently in your Windows system tray (`~163 KB` native executable, zero Electron/browser overhead) and translates whatever you're typing in **any app** (WhatsApp, Discord, Chrome, Brave, Slack, Word, VS Code) into **native-sounding English** — either **Casual** or **Professional** — and replaces it right in place.
 
 ---
 
-## Key Features
+## 📸 Visual Tour
 
-- **⚡ Instant In-Place Translation**: Type in any language or dialect (including Arabic Gulf, Egyptian, Levantine, or MSA), press a hotkey, and your text is replaced seamlessly in the active field.
-- **🎭 Two Distinct Tones**:
-  - **Casual**: Everyday, natural spoken/chat English with contractions and authentic phrasing.
-  - **Professional**: Clear, polished, modern business English for emails, Slack/Teams, and work docs.
-- **✦ Starry Confirm Popup & Smooth Animations**: Press `Ctrl+Alt+T` and your typed/selected text is automatically highlighted while a silky-smooth, animated starry prompt (`Translate selected text?`) slides in without stealing window focus—pick `Casual [1]` or `Professional [2]` to translate & replace instantly.
+### ✦ Non-Focus-Stealing Starry Prompt
+Press **`Ctrl + Alt + T`** anywhere. Your text stays highlighted in your app while a smooth, 60fps animated starry prompt (`Translate selected text?`) glides in near your cursor.
+
+![Starry Confirm Popup Showcase](assets/showcase-star-prompt.jpg)
+
+---
+
+### 🎭 Two Distinct AI Tones: Casual vs. Professional
+Whether you're chatting with friends on Discord or writing an executive email on Outlook/Slack, Gemini adapts the phrasing, idioms, and tone naturally.
+
+![Casual vs Professional Comparison](assets/showcase-tones.jpg)
+
+---
+
+### ⚡ 3-Step Instant Workflow
+Type in any language or dialect (Arabic Gulf, Egyptian, Levantine, MSA, or any world language) → press one shortcut → replaced in-place in under a second.
+
+![3-Step Visual Workflow](assets/showcase-workflow.jpg)
+
+---
+
+### 🎛️ Sleek Dark-Mode Settings
+Native Windows 11 dark title bar, rounded cards, one-click connection test, and full hotkey customization.
+
+![Modern Dark Settings UI](assets/showcase-settings.jpg)
+
+---
+
+## 🚀 Key Features
+
+- **⚡ Instant In-Place Translation**: Captures selected text (or auto-selects the active input field) and replaces it seamlessly without switching windows.
+- **✦ 60fps Per-Pixel Alpha Animations**: Built with Win32 `UpdateLayeredWindow` (`32bppPArgb`) for razor-sharp anti-aliased corners, soft drop shadows, twinkling vector stars, and silky-smooth scale/slide/fade transitions.
 - **🔑 Personal Google Account (Free Tier)**: Connects directly to Google Gemini (`gemini-3-flash-preview`, `gemini-3.1-flash-lite`, or `gemini-3.1-pro-preview`) using your personal Google AI Studio API key.
 - **📋 Clipboard-Safe**: Automatically saves and restores your previous clipboard content after pasting.
-- **🪶 Featherweight Native App**: Built with pure .NET 10 WinForms + Win32 APIs (`RegisterHotKey`, `SendInput`, DWM dark mode & rounded corners) with zero external dependencies.
+- **🪶 Featherweight Native App**: Pure .NET 10 WinForms + Win32 APIs (`RegisterHotKey`, `SendInput`, `WH_KEYBOARD_LL`, DWM dark mode) with zero external dependencies.
 
 ---
 
-## How It Works
-
-```mermaid
-flowchart LR
-    A["Type in any app"] --> B["Press Global Hotkey"]
-    B --> C{"Mode?"}
-    C -- "Ctrl+Alt+T" --> D["AI Command Bar (Choose Style)"]
-    C -- "Ctrl+Alt+C / P" --> E["Direct Casual / Pro"]
-    D --> F["Google Gemini API"]
-    E --> F
-    F --> G["Replace Text In-Place & Restore Clipboard"]
-```
-
----
-
-## Default Global Shortcuts
+## ⌨️ Global Shortcuts
 
 | Shortcut | Action | Description |
 | :--- | :--- | :--- |
 | **`Ctrl + Alt + T`** | **Quick Translate** | Highlights text & opens the animated Starry Prompt (`Casual` / `Professional`) |
-| **`Ctrl + Alt + C`** | **Direct Casual** | Instantly translates & replaces in natural casual English |
-| **`Ctrl + Alt + P`** | **Direct Professional** | Instantly translates & replaces in polished professional English |
+| **`Ctrl + Alt + C`** | **Direct Casual** | Instantly translates & replaces in natural everyday English |
+| **`Ctrl + Alt + P`** | **Direct Professional** | Instantly translates & replaces in polished business English |
 
-> All shortcuts are fully customizable inside **Settings**.
+> Every shortcut is customizable inside **Settings** by clicking the box and pressing your preferred key combo.
 
 ---
 
-## Quick Start
+## 🛠️ Quick Start
 
 1. Download **`QuickTranslateAI-v1.2.0.zip`** from the [Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest) and extract it.
 2. Run **`QuickTranslateAI.exe`** (requires [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
@@ -70,7 +85,7 @@ flowchart LR
 
 ---
 
-## Build From Source
+## 🧩 Build From Source
 
 ```bash
 git clone https://github.com/sofyanol/QuickTranslateAI.git
@@ -80,6 +95,6 @@ dotnet publish -c Release -o dist
 
 ---
 
-## License
+## 📄 License
 
 Released under the [MIT License](LICENSE).
