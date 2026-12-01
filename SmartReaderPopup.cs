@@ -145,7 +145,8 @@ public sealed class SmartReaderPopup : Form
             ForeColor = TextMuted,
             Font = new Font("Segoe UI", 8.4F),
             Padding = new Padding(16, 0, 16, 0),
-            Text = $"Source ({sourceText.Length:N0} chars): \"{sourcePreview}\"",
+            Text = $"{sourceText.Length:N0} chars  •  {sourcePreview}",
+            UseMnemonic = false,
             TextAlign = ContentAlignment.MiddleLeft
         };
 
@@ -162,7 +163,7 @@ public sealed class SmartReaderPopup : Form
             Multiline = true,
             ReadOnly = true,
             BorderStyle = BorderStyle.None,
-            ScrollBars = sourceText.Length > 380 ? ScrollBars.Vertical : ScrollBars.None,
+            ScrollBars = ScrollBars.Vertical,
             BackColor = BodyBg,
             ForeColor = TextPrimary,
             Font = new Font("Segoe UI", sourceText.Length <= 45 ? 11.5F : 10.5F),

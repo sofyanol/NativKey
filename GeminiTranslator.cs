@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -7,8 +9,20 @@ public sealed class GeminiTranslator
 {
     private static readonly HttpClient Http = new()
     {
-        Timeout = TimeSpan.FromSeconds(30)
+        Timeout = TimeSpan.FromSeconds(25)
     };
+
+    private static readonly string[] FallbackModels =
+    [
+        "gemini-3.1-flash-lite",
+        "gemini-3-flash-preview",
+        "gemini-flash-lite-latest",
+        "gemini-flash-latest",
+        "gemma-4-26b-a4b-it",
+        "gemma-4-31b-it"
+    ];
+
+    private static readonly ConcurrentDictionary<string, DateTime> CooldownUntil = new(StringComparer.OrdinalIgnoreCase);
 
     public static bool ContainsArabic(string text)
     {
@@ -78,37 +92,114 @@ public sealed class GeminiTranslator
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            throw new InvalidOperationException("Google AI API key is missing. Open Settings to add your key.");
+            throw new InvalidOperationException("Google AI API key is missing. Open Settings to add it.");
         }
 
         var lang = string.IsNullOrWhiteSpace(targetLanguage) ? "English" : targetLanguage.Trim();
         var systemPrompt = BuildSystemPrompt(lang, style, forReader);
 
+        // Build ordered candidate list: preferred model first, then fallbacks (skipping models in cooldown).
+        var now = DateTime.UtcNow;
+        var ordered = new List<string>();
+        if (!string.IsNullOrWhiteSpace(model)) ordered.Add(model);
+        foreach (var fb in FallbackModels)
+        {
+            if (!ordered.Contains(fb, StringComparer.OrdinalIgnoreCase))
+            {
+                ordered.Add(fb);
+            }
+        }
+
+        var activeCandidates = ordered
+            .Where(m => !CooldownUntil.TryGetValue(m, out var until) || until <= now)
+            .ToList();
+
+        // If every model was in cooldown, try them all anyway.
+        if (activeCandidates.Count == 0)
+        {
+            activeCandidates = ordered;
+        }
+
+        string? lastFriendlyError = null;
+
+        foreach (var candidate in activeCandidates)
+        {
+            try
+            {
+                var result = await CallModelAsync(candidate, systemPrompt, text, apiKey, ct);
+                if (!string.Equals(candidate, model, StringComparison.OrdinalIgnoreCase))
+                {
+                    AppLogger.Info($"Auto-fallback succeeded using {candidate} (preferred {model} unavailable).");
+                }
+                return result;
+            }
+            catch (ModelUnavailableException ex)
+            {
+                // Put 429/404 in cooldown for 10 mins, 503 for 45s so next call is instant.
+                var cooldown = ex.StatusCode == HttpStatusCode.ServiceUnavailable
+                    ? TimeSpan.FromSeconds(45)
+                    : TimeSpan.FromMinutes(10);
+                CooldownUntil[candidate] = DateTime.UtcNow + cooldown;
+                lastFriendlyError = ex.Message;
+                AppLogger.Info($"Model {candidate} skipped ({(int)ex.StatusCode}); trying next fallback.");
+            }
+        }
+
+        throw new InvalidOperationException(lastFriendlyError ?? "All Google AI models are temporarily busy. Try again shortly.");
+    }
+
+    private static async Task<string> CallModelAsync(
+        string model,
+        string systemPrompt,
+        string userText,
+        string apiKey,
+        CancellationToken ct)
+    {
         var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey.Trim())}";
 
-        var requestBody = new
-        {
-            systemInstruction = new
+        var isGemma = model.StartsWith("gemma", StringComparison.OrdinalIgnoreCase);
+        object requestBody = isGemma
+            ? new
             {
-                parts = new[] { new { text = systemPrompt } }
-            },
-            contents = new[]
-            {
-                new
+                contents = new[]
                 {
-                    role = "user",
-                    parts = new[] { new { text } }
-                }
-            },
-            generationConfig = new { temperature = 0.25 }
-        };
+                    new
+                    {
+                        role = "user",
+                        parts = new[] { new { text = $"{systemPrompt}\n\nText:\n{userText}" } }
+                    }
+                },
+                generationConfig = new { temperature = 0.25 }
+            }
+            : new
+            {
+                systemInstruction = new
+                {
+                    parts = new[] { new { text = systemPrompt } }
+                },
+                contents = new[]
+                {
+                    new
+                    {
+                        role = "user",
+                        parts = new[] { new { text = userText } }
+                    }
+                },
+                generationConfig = new { temperature = 0.25 }
+            };
 
         using var response = await Http.PostAsJsonAsync(endpoint, requestBody, ct);
         var rawJson = await response.Content.ReadAsStringAsync(ct);
 
         if (!response.IsSuccessStatusCode)
         {
-            throw new InvalidOperationException(ExtractErrorMessage(rawJson, (int)response.StatusCode));
+            var friendly = FormatFriendlyError(rawJson, response.StatusCode);
+            if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.NotFound or HttpStatusCode.ServiceUnavailable)
+            {
+                throw new ModelUnavailableException(response.StatusCode, friendly);
+            }
+
+            throw new InvalidOperationException(friendly);
         }
 
         using var doc = JsonDocument.Parse(rawJson);
@@ -144,22 +235,38 @@ public sealed class GeminiTranslator
         }
     }
 
-    private static string ExtractErrorMessage(string rawJson, int statusCode)
+    private static string FormatFriendlyError(string rawJson, HttpStatusCode status)
     {
+        if (status == HttpStatusCode.TooManyRequests)
+        {
+            return "Daily API quota reached — wait a moment or check AI Studio.";
+        }
+        if (status == HttpStatusCode.Unauthorized || status == HttpStatusCode.Forbidden)
+        {
+            return "Invalid Google AI API key. Check Settings.";
+        }
+        if (status == HttpStatusCode.ServiceUnavailable)
+        {
+            return "Google AI server is busy — retrying automatically.";
+        }
+
         try
         {
             using var doc = JsonDocument.Parse(rawJson);
             if (doc.RootElement.TryGetProperty("error", out var err) &&
                 err.TryGetProperty("message", out var msg))
             {
-                return $"Google AI ({statusCode}): {msg.GetString()}";
+                var oneLine = (msg.GetString() ?? string.Empty).Replace("\r", " ").Replace("\n", " ").Trim();
+                return oneLine.Length > 75 ? oneLine[..75] + "..." : oneLine;
             }
         }
-        catch
-        {
-            // Ignore JSON parse errors.
-        }
+        catch { }
 
-        return $"Google AI request failed (HTTP {statusCode}).";
+        return $"Google AI error ({(int)status}).";
+    }
+
+    private sealed class ModelUnavailableException(HttpStatusCode statusCode, string message) : Exception(message)
+    {
+        public HttpStatusCode StatusCode { get; } = statusCode;
     }
 }

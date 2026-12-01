@@ -195,13 +195,15 @@ public sealed class FloatingStatusForm : Form
     public void ShowStatus(string text, StatusPillKind kind, Point? anchor = null, int autoHideMs = 0)
     {
         _hideTimer.Stop();
-        _baseText = text;
+        // Keep pill text strictly single-line so it never clips vertically inside the 42px capsule.
+        var clean = string.Join(" ", text.Replace("\r", " ").Replace("\n", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        _baseText = clean.Length > 72 ? clean[..72] + "..." : clean;
         _kind = kind;
         _checkProgress = kind == StatusPillKind.Success ? 0.05f : 1f;
 
         using var font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        var measured = TextRenderer.MeasureText(text + "...", font).Width;
-        _pillWidth = Math.Clamp(measured + 58, 180, 450);
+        var measured = TextRenderer.MeasureText(_baseText + "...", font).Width;
+        _pillWidth = Math.Clamp(measured + 64, 180, 520);
         _pillHeight = 42;
 
         var totalW = _pillWidth + ShadowPad * 2;
