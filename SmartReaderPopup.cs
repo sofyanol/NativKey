@@ -12,8 +12,11 @@ internal sealed class SmoothReaderCanvas : Control
     private int _scrollOffset;
     private int _contentHeight;
     private bool _hoverScroll;
+    private bool _rightDragging;
+    private Point _rightDragStartScreen;
+    private Point _rightDragStartForm;
     private readonly List<(string Line, float Y, float Height)> _layoutLines = [];
-    private Font _activeFont = new("Inter", 11.4F);
+    private Font _activeFont = new("IBM Plex Sans Arabic", 13F);
 
     public int IdealContentHeight => _contentHeight;
 
@@ -27,7 +30,7 @@ internal sealed class SmoothReaderCanvas : Control
             true);
 
         BackColor = Color.FromArgb(22, 24, 34);
-        Padding = new Padding(22, 18, 22, 18);
+        Padding = new Padding(24, 20, 24, 20);
 
         MouseWheel += (_, e) =>
         {
@@ -37,8 +40,28 @@ internal sealed class SmoothReaderCanvas : Control
             Invalidate();
         };
 
+        MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right && FindForm() is { } form)
+            {
+                _rightDragging = true;
+                _rightDragStartScreen = Cursor.Position;
+                _rightDragStartForm = form.Location;
+                Cursor = Cursors.SizeAll;
+            }
+        };
+
         MouseMove += (_, e) =>
         {
+            if (_rightDragging && FindForm() is { } form)
+            {
+                var cur = Cursor.Position;
+                form.Location = new Point(
+                    _rightDragStartForm.X + (cur.X - _rightDragStartScreen.X),
+                    _rightDragStartForm.Y + (cur.Y - _rightDragStartScreen.Y));
+                return;
+            }
+
             var nearBar = _contentHeight > Height && e.X >= Width - 16;
             if (nearBar != _hoverScroll)
             {
@@ -47,9 +70,18 @@ internal sealed class SmoothReaderCanvas : Control
             }
         };
 
+        MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right && _rightDragging)
+            {
+                _rightDragging = false;
+                Cursor = Cursors.Default;
+            }
+        };
+
         MouseLeave += (_, _) =>
         {
-            if (_hoverScroll)
+            if (!_rightDragging && _hoverScroll)
             {
                 _hoverScroll = false;
                 Invalidate();
@@ -59,26 +91,25 @@ internal sealed class SmoothReaderCanvas : Control
         SizeChanged += (_, _) => RebuildLayout();
     }
 
-    private static Font CreateBestReaderFont(bool isArabic, bool isCompactWord)
+    private static Font CreateBestReaderFont(bool isArabic, float fontSize, bool bold)
     {
-        var size = isCompactWord ? 16F : 11.4F;
-        var style = isCompactWord ? FontStyle.Bold : FontStyle.Regular;
+        var style = bold ? FontStyle.Bold : FontStyle.Regular;
         string[] candidates = isArabic
             ? ["IBM Plex Sans Arabic", "Cairo", "Dubai", "Segoe UI Variable Text", "Segoe UI"]
-            : ["Inter", "Segoe UI Variable Text", "Segoe UI"];
+            : ["IBM Plex Sans", "Inter", "Segoe UI Variable Text", "Segoe UI"];
 
         using var installed = new InstalledFontCollection();
         foreach (var name in candidates)
         {
             if (installed.Families.Any(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
             {
-                return new Font(name, size, style);
+                return new Font(name, fontSize, style);
             }
         }
-        return new Font("Segoe UI", size, style);
+        return new Font("Segoe UI", fontSize, style);
     }
 
-    public void SetContent(string text, bool isRtl, bool isError, bool isCompactWord)
+    public void SetContent(string text, bool isRtl, bool isError, bool isCompactWord, float fontSize = 13F)
     {
         _text = text;
         _isRtl = isRtl;
@@ -87,7 +118,10 @@ internal sealed class SmoothReaderCanvas : Control
         _scrollOffset = 0;
 
         _activeFont.Dispose();
-        _activeFont = CreateBestReaderFont(isRtl || GeminiTranslator.ContainsArabic(text), isCompactWord && !isError);
+        _activeFont = CreateBestReaderFont(
+            isRtl || GeminiTranslator.ContainsArabic(text),
+            isCompactWord && !isError ? 17.5F : fontSize,
+            isCompactWord && !isError);
 
         RebuildLayout();
         Invalidate();
@@ -335,6 +369,11 @@ public sealed class SmartReaderPopup : Form
                 if (Math.Abs(_targetWidth - nw) <= 2) nw = _targetWidth;
                 if (Math.Abs(_targetHeight - nh) <= 2) nh = _targetHeight;
                 Size = new Size(nw, nh);
+
+                // Keep card inside working area so it never overlaps the taskbar.
+                var wa = Screen.FromControl(this).WorkingArea;
+                if (Bottom > wa.Bottom - 8) Top = Math.Max(wa.Top + 8, wa.Bottom - Height - 8);
+                if (Right > wa.Right - 8) Left = Math.Max(wa.Left + 8, wa.Right - Width - 8);
             }
         };
 
@@ -401,22 +440,29 @@ public sealed class SmartReaderPopup : Form
 
             var isRtl = _targetLanguage.Equals("Arabic", StringComparison.OrdinalIgnoreCase) || GeminiTranslator.ContainsArabic(translated);
             var isCompact = _sourceText.Length <= 35 && translated.Length <= 45 && !translated.Contains('\n');
-            _canvas.SetContent(translated, isRtl: isRtl, isError: false, isCompactWord: isCompact);
+            var fontSize = translated.Length switch
+            {
+                <= 120 => 13.5F,
+                <= 450 => 13.0F,
+                _ => 12.8F
+            };
+            _canvas.SetContent(translated, isRtl: isRtl, isError: false, isCompactWord: isCompact, fontSize: fontSize);
 
             var idealW = translated.Length switch
             {
-                <= 25 => 260,
-                <= 60 => 360,
-                <= 240 => 460,
-                <= 600 => 560,
-                _ => 650
+                <= 25 => 270,
+                <= 70 => 390,
+                <= 240 => 500,
+                <= 550 => 620,
+                _ => 740
             };
             var contentH = _canvas.MeasureIdealHeightForWidth(idealW);
-            var totalH = Math.Clamp(contentH + 4, 68, 540);
-
             var screen = Screen.FromPoint(_anchorCursor).WorkingArea;
+            var maxH = Math.Min(640, screen.Height - 36);
+            var totalH = Math.Clamp(contentH + 6, 72, maxH);
+
             _targetWidth = Math.Min(idealW, screen.Width - 28);
-            _targetHeight = Math.Min(totalH, screen.Height - 28);
+            _targetHeight = totalH;
         }
         catch (Exception ex)
         {
