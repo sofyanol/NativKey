@@ -5,10 +5,10 @@ namespace QuickTranslateAI;
 
 public sealed class SettingsForm : Form
 {
-    private static readonly Color BgDark = Color.FromArgb(18, 19, 26);
-    private static readonly Color HeaderBg = Color.FromArgb(24, 25, 35);
-    private static readonly Color CardBg = Color.FromArgb(29, 31, 43);
-    private static readonly Color CardBorder = Color.FromArgb(48, 52, 74);
+    private static readonly Color BgDark = Color.FromArgb(17, 18, 26);
+    private static readonly Color HeaderBg = Color.FromArgb(22, 23, 34);
+    private static readonly Color CardBg = Color.FromArgb(26, 28, 40);
+    private static readonly Color CardBorder = Color.FromArgb(46, 50, 72);
     private static readonly Color InputBg = Color.FromArgb(38, 41, 56);
     private static readonly Color InputHover = Color.FromArgb(54, 58, 78);
     private static readonly Color AccentPrimary = Color.FromArgb(99, 102, 241);
@@ -18,20 +18,26 @@ public sealed class SettingsForm : Form
     private static readonly Color TextPrimary = Color.FromArgb(243, 244, 250);
     private static readonly Color TextMuted = Color.FromArgb(156, 163, 184);
 
+    private static readonly string[] QuickLanguages =
+    [
+        "English", "Arabic", "French", "Spanish",
+        "German", "Turkish", "Japanese", "Korean"
+    ];
+
     private readonly AppSettings _settings;
     private readonly GeminiTranslator _translator = new();
     private readonly System.Windows.Forms.Timer _animTimer;
     private readonly Panel _headerPanel;
     private float _starPhase;
 
-    private readonly TextBox _apiKeyBox;
-    private readonly ComboBox _modelCombo;
-    private readonly ComboBox _languageCombo;
-    private readonly ComboBox _defaultStyleCombo;
-    private readonly TextBox _quickHotkeyBox;
-    private readonly TextBox _casualHotkeyBox;
-    private readonly TextBox _proHotkeyBox;
-    private readonly TextBox _readerHotkeyBox;
+    private readonly ModernInputBox _apiKeyBox;
+    private readonly ModernPillGroup _modelPills;
+    private readonly ModernPillGroup _langPills;
+    private readonly ModernPillGroup _modePills;
+    private readonly ModernInputBox _quickHotkeyBox;
+    private readonly ModernInputBox _casualHotkeyBox;
+    private readonly ModernInputBox _proHotkeyBox;
+    private readonly ModernInputBox _readerHotkeyBox;
     private readonly ModernToggle _autoSelectToggle;
     private readonly ModernToggle _restoreClipboardToggle;
     private readonly ModernToggle _startupToggle;
@@ -44,7 +50,7 @@ public sealed class SettingsForm : Form
         _settings = settings;
 
         Text = "QuickTranslate AI — Settings";
-        ClientSize = new Size(584, 770);
+        ClientSize = new Size(620, 816);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -55,12 +61,21 @@ public sealed class SettingsForm : Form
         ForeColor = TextPrimary;
         Opacity = 0;
 
+        try
+        {
+            if (Environment.ProcessPath is { } exe)
+            {
+                Icon = Icon.ExtractAssociatedIcon(exe);
+            }
+        }
+        catch { }
+
         _headerPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 68,
+            Height = 66,
             BackColor = HeaderBg,
-            Padding = new Padding(56, 14, 22, 10)
+            Padding = new Padding(56, 13, 22, 10)
         };
         _headerPanel.Paint += (_, e) =>
         {
@@ -70,14 +85,14 @@ public sealed class SettingsForm : Form
             e.Graphics.DrawLine(pen, 0, _headerPanel.Height - 1, _headerPanel.Width, _headerPanel.Height - 1);
         };
 
-        _animTimer = new System.Windows.Forms.Timer { Interval = 16 };
+        _animTimer = new System.Windows.Forms.Timer { Interval = 8 }; // 120fps
         _animTimer.Tick += (_, _) =>
         {
             if (Opacity < 1.0)
             {
-                Opacity = Math.Min(1.0, Opacity + 0.14);
+                Opacity = Math.Min(1.0, Opacity + 0.08);
             }
-            _starPhase += 0.08f;
+            _starPhase += 0.055f;
             _headerPanel.Invalidate(new Rectangle(16, 10, 34, 34));
         };
         Shown += (_, _) => _animTimer.Start();
@@ -88,14 +103,16 @@ public sealed class SettingsForm : Form
             Font = new Font("Segoe UI", 12.5F, FontStyle.Bold),
             ForeColor = TextPrimary,
             Dock = DockStyle.Top,
-            Height = 25
+            Height = 25,
+            UseMnemonic = false
         };
         var subTitleLbl = new Label
         {
-            Text = "Multi-language instant AI translator & smart reader",
+            Text = "Instant multi-language AI translator & smart reader",
             Font = new Font("Segoe UI", 8.5F),
             ForeColor = TextMuted,
-            Dock = DockStyle.Fill
+            Dock = DockStyle.Fill,
+            UseMnemonic = false
         };
         _headerPanel.Controls.Add(subTitleLbl);
         _headerPanel.Controls.Add(titleLbl);
@@ -103,16 +120,16 @@ public sealed class SettingsForm : Form
         var mainLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(20, 14, 20, 12),
+            Padding = new Padding(20, 14, 20, 10),
             ColumnCount = 1,
             RowCount = 4,
             BackColor = BgDark
         };
         mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 134));
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 158));
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 128)); // Google AI
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 234)); // Language + Model + Mode pills
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 186)); // 4 Hotkeys
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));  // 4 Behavior toggles
 
         // Card 1: Google AI
         var apiCard = CreateRoundedCard();
@@ -125,7 +142,7 @@ public sealed class SettingsForm : Form
             LinkColor = StarPrimary,
             ActiveLinkColor = Color.White,
             AutoSize = true,
-            Margin = new Padding(0, 0, 0, 8)
+            Margin = new Padding(0, 0, 0, 7)
         };
         apiLink.LinkClicked += (_, _) =>
         {
@@ -135,17 +152,16 @@ public sealed class SettingsForm : Form
 
         var apiRow = new TableLayoutPanel
         {
-            Dock = DockStyle.Top,
+            Width = 548,
             Height = 32,
             ColumnCount = 3,
-            Margin = new Padding(0, 0, 0, 6)
+            Margin = new Padding(0, 0, 0, 4)
         };
         apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 68));
-        apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 132));
+        apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 134));
 
-        _apiKeyBox = CreateStyledTextBox(_settings.ApiKey);
-        _apiKeyBox.UseSystemPasswordChar = true;
+        _apiKeyBox = new ModernInputBox(_settings.ApiKey, isPassword: true) { Dock = DockStyle.Fill };
 
         var showKeyBtn = new SmoothButton("Show")
         {
@@ -157,8 +173,8 @@ public sealed class SettingsForm : Form
         };
         showKeyBtn.Click += (_, _) =>
         {
-            _apiKeyBox.UseSystemPasswordChar = !_apiKeyBox.UseSystemPasswordChar;
-            showKeyBtn.Text = _apiKeyBox.UseSystemPasswordChar ? "Show" : "Hide";
+            _apiKeyBox.InnerTextBox.UseSystemPasswordChar = !_apiKeyBox.InnerTextBox.UseSystemPasswordChar;
+            showKeyBtn.Text = _apiKeyBox.InnerTextBox.UseSystemPasswordChar ? "Show" : "Hide";
             showKeyBtn.Invalidate();
         };
 
@@ -178,69 +194,75 @@ public sealed class SettingsForm : Form
 
         _testStatusLabel = new Label
         {
-            Dock = DockStyle.Top,
+            Width = 548,
             Height = 20,
             ForeColor = TextMuted,
-            Font = new Font("Segoe UI", 8.5F)
+            Font = new Font("Segoe UI", 8.3F),
+            UseMnemonic = false
         };
         apiContent.Controls.Add(_testStatusLabel);
         apiCard.Controls.Add(apiContent);
 
-        // Card 2: Model, Primary Language & Style
+        // Card 2: 1-Click Language, Model & Mode Pills (Zero ugly ComboBoxes!)
         var modelCard = CreateRoundedCard();
         var modelContent = CreateCardStack();
-        modelContent.Controls.Add(CreateSectionLabel("MODEL, PRIMARY LANGUAGE & STYLE"));
+        modelContent.Controls.Add(CreateSectionLabel("PRIMARY TARGET LANGUAGE  (1-CLICK)"));
 
-        var modelGrid = CreateTwoColumnGrid(165, 3);
-        _modelCombo = CreateStyledComboBox();
-        _modelCombo.Items.AddRange(
-        [
-            "gemini-3-flash-preview  (Recommended)",
-            "gemini-3.1-flash-lite  (Ultra Fast)",
-            "gemini-3.1-pro-preview  (Highest Quality)"
-        ]);
-        _modelCombo.SelectedIndex = _settings.Model switch
+        var langIdx = Array.FindIndex(QuickLanguages, l => l.Equals(_settings.TargetLanguage, StringComparison.OrdinalIgnoreCase));
+        if (langIdx < 0) langIdx = 0;
+        _langPills = new ModernPillGroup(QuickLanguages, langIdx, columns: 4, pillHeight: 28, gap: 6)
+        {
+            Width = 548,
+            Margin = new Padding(0, 0, 0, 10)
+        };
+        modelContent.Controls.Add(_langPills);
+
+        modelContent.Controls.Add(CreateSectionLabel("GEMINI MODEL & SHORTCUT MODE"));
+
+        var modelIdx = _settings.Model switch
         {
             "gemini-3.1-flash-lite" => 1,
             "gemini-3.1-pro-preview" => 2,
             _ => 0
         };
+        _modelPills = new ModernPillGroup(["Gemini 3 Flash (Fast)", "3.1 Flash Lite", "3.1 Pro (Quality)"], modelIdx, columns: 3, pillHeight: 28, gap: 6)
+        {
+            Width = 548,
+            Margin = new Padding(0, 0, 0, 7)
+        };
+        modelContent.Controls.Add(_modelPills);
 
-        _languageCombo = CreateStyledComboBox();
-        _languageCombo.DropDownStyle = ComboBoxStyle.DropDown; // Allows choosing preset or typing any language
-        _languageCombo.Items.AddRange(AppSettings.SupportedLanguages);
-        _languageCombo.Text = _settings.TargetLanguage;
-
-        _defaultStyleCombo = CreateStyledComboBox();
-        _defaultStyleCombo.Items.AddRange(
-        [
-            "Starry Prompt (Confirm & Choose Style / Reader)",
-            "Always Casual (Natural Everyday)",
-            "Always Professional (Business & Email)"
-        ]);
-        _defaultStyleCombo.SelectedIndex = _settings.DefaultStyle switch
+        var modeIdx = _settings.DefaultStyle switch
         {
             TranslationStyle.AskPopup => 0,
             TranslationStyle.Casual => 1,
             TranslationStyle.Professional => 2,
             _ => 0
         };
-
-        modelGrid.Controls.Add(CreateFieldLabel("Gemini Model"), 0, 0);
-        modelGrid.Controls.Add(_modelCombo, 1, 0);
-        modelGrid.Controls.Add(CreateFieldLabel("Default Target Language"), 0, 1);
-        modelGrid.Controls.Add(_languageCombo, 1, 1);
-        modelGrid.Controls.Add(CreateFieldLabel("Quick Shortcut Mode"), 0, 2);
-        modelGrid.Controls.Add(_defaultStyleCombo, 1, 2);
-        modelContent.Controls.Add(modelGrid);
+        _modePills = new ModernPillGroup(["Starry Prompt (Ask)", "Always Casual", "Always Professional"], modeIdx, columns: 3, pillHeight: 28, gap: 6)
+        {
+            Width = 548
+        };
+        modelContent.Controls.Add(_modePills);
         modelCard.Controls.Add(modelContent);
 
-        // Card 3: Global Hotkeys (4 shortcuts including Smart Reader)
+        // Card 3: 4 Global Hotkeys
         var hotkeyCard = CreateRoundedCard();
         var hotkeyContent = CreateCardStack();
         hotkeyContent.Controls.Add(CreateSectionLabel("GLOBAL HOTKEYS  (CLICK BOX & PRESS KEYS)"));
 
-        var hotkeyGrid = CreateTwoColumnGrid(195, 4);
+        var hotkeyGrid = new TableLayoutPanel
+        {
+            Width = 548,
+            Height = 140,
+            ColumnCount = 2,
+            RowCount = 4,
+            BackColor = CardBg
+        };
+        hotkeyGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
+        hotkeyGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (var i = 0; i < 4; i++) hotkeyGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
+
         _quickHotkeyBox = CreateHotkeyBox(_settings.QuickHotkey);
         _casualHotkeyBox = CreateHotkeyBox(_settings.CasualHotkey);
         _proHotkeyBox = CreateHotkeyBox(_settings.ProfessionalHotkey);
@@ -257,7 +279,7 @@ public sealed class SettingsForm : Form
         hotkeyContent.Controls.Add(hotkeyGrid);
         hotkeyCard.Controls.Add(hotkeyContent);
 
-        // Card 4: Behavior
+        // Card 4: Behavior (All 4 toggles cleanly visible!)
         var optionsCard = CreateRoundedCard();
         optionsCard.Margin = new Padding(0);
         var optionsContent = CreateCardStack();
@@ -283,9 +305,9 @@ public sealed class SettingsForm : Form
         var footer = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 60,
+            Height = 58,
             BackColor = HeaderBg,
-            Padding = new Padding(20, 12, 20, 12)
+            Padding = new Padding(20, 11, 20, 11)
         };
         footer.Paint += (_, e) =>
         {
@@ -296,7 +318,7 @@ public sealed class SettingsForm : Form
         var saveBtn = new SmoothButton("Save Settings")
         {
             Dock = DockStyle.Right,
-            Width = 136,
+            Width = 138,
             NormalColor = AccentPrimary,
             HoverColor = AccentHover,
             TextColor = Color.White,
@@ -312,7 +334,7 @@ public sealed class SettingsForm : Form
         var cancelBtn = new SmoothButton("Cancel")
         {
             Dock = DockStyle.Left,
-            Width = 92,
+            Width = 94,
             NormalColor = InputBg,
             HoverColor = InputHover,
             TextColor = TextPrimary
@@ -344,8 +366,8 @@ public sealed class SettingsForm : Form
         {
             Dock = DockStyle.Fill,
             BackColor = CardBg,
-            Padding = new Padding(15, 11, 15, 10),
-            Margin = new Padding(0, 0, 0, 10)
+            Padding = new Padding(15, 10, 15, 8),
+            Margin = new Padding(0, 0, 0, 9)
         };
         card.SizeChanged += (_, _) =>
         {
@@ -373,31 +395,13 @@ public sealed class SettingsForm : Form
         BackColor = CardBg
     };
 
-    private static TableLayoutPanel CreateTwoColumnGrid(int labelWidth, int rows)
-    {
-        var grid = new TableLayoutPanel
-        {
-            Width = 512,
-            Height = rows * 34,
-            ColumnCount = 2,
-            RowCount = rows,
-            BackColor = CardBg
-        };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, labelWidth));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var i = 0; i < rows; i++)
-        {
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        }
-        return grid;
-    }
-
     private static Label CreateSectionLabel(string text) => new()
     {
         Text = text,
         Font = new Font("Segoe UI", 8F, FontStyle.Bold),
         ForeColor = TextMuted,
         AutoSize = true,
+        UseMnemonic = false,
         Margin = new Padding(0, 0, 0, 6)
     };
 
@@ -406,34 +410,19 @@ public sealed class SettingsForm : Form
         Text = text,
         Dock = DockStyle.Fill,
         ForeColor = TextPrimary,
+        UseMnemonic = false,
         TextAlign = ContentAlignment.MiddleLeft
     };
 
-    private static TextBox CreateStyledTextBox(string initial) => new()
+    private static ModernInputBox CreateHotkeyBox(string initialValue)
     {
-        Text = initial,
-        Dock = DockStyle.Fill,
-        BackColor = InputBg,
-        ForeColor = Color.White,
-        BorderStyle = BorderStyle.FixedSingle
-    };
+        var box = new ModernInputBox(initialValue, isPassword: false, readOnly: true, centerText: true)
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 1, 0, 2)
+        };
 
-    private static ComboBox CreateStyledComboBox() => new()
-    {
-        DropDownStyle = ComboBoxStyle.DropDownList,
-        Dock = DockStyle.Fill,
-        BackColor = InputBg,
-        ForeColor = Color.White,
-        FlatStyle = FlatStyle.Flat
-    };
-
-    private static TextBox CreateHotkeyBox(string initialValue)
-    {
-        var box = CreateStyledTextBox(initialValue);
-        box.ReadOnly = true;
-        box.TextAlign = HorizontalAlignment.Center;
-
-        box.KeyDown += (_, e) =>
+        box.InnerTextBox.KeyDown += (_, e) =>
         {
             e.SuppressKeyPress = true;
             if (e.KeyCode is Keys.Back or Keys.Delete)
@@ -452,7 +441,7 @@ public sealed class SettingsForm : Form
         return box;
     }
 
-    private string GetSelectedModelId() => _modelCombo.SelectedIndex switch
+    private string GetSelectedModelId() => _modelPills.SelectedIndex switch
     {
         1 => "gemini-3.1-flash-lite",
         2 => "gemini-3.1-pro-preview",
@@ -466,8 +455,7 @@ public sealed class SettingsForm : Form
         _testStatusLabel.ForeColor = TextMuted;
         _testStatusLabel.Text = "Testing connection to Google AI...";
 
-        var lang = string.IsNullOrWhiteSpace(_languageCombo.Text) ? "English" : _languageCombo.Text.Trim();
-        var (ok, message) = await _translator.TestConnectionAsync(_apiKeyBox.Text, GetSelectedModelId(), lang);
+        var (ok, message) = await _translator.TestConnectionAsync(_apiKeyBox.Text, GetSelectedModelId(), _langPills.SelectedItem);
 
         _testStatusLabel.ForeColor = ok ? Color.FromArgb(52, 211, 153) : Color.FromArgb(248, 113, 113);
         _testStatusLabel.Text = message;
@@ -479,8 +467,8 @@ public sealed class SettingsForm : Form
     {
         _settings.ApiKey = _apiKeyBox.Text.Trim();
         _settings.Model = GetSelectedModelId();
-        _settings.TargetLanguage = string.IsNullOrWhiteSpace(_languageCombo.Text) ? "English" : _languageCombo.Text.Trim();
-        _settings.DefaultStyle = _defaultStyleCombo.SelectedIndex switch
+        _settings.TargetLanguage = _langPills.SelectedItem;
+        _settings.DefaultStyle = _modePills.SelectedIndex switch
         {
             0 => TranslationStyle.AskPopup,
             1 => TranslationStyle.Casual,
@@ -500,10 +488,7 @@ public sealed class SettingsForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
-        {
-            _animTimer.Dispose();
-        }
+        if (disposing) _animTimer.Dispose();
         base.Dispose(disposing);
     }
 }

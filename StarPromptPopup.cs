@@ -15,7 +15,14 @@ public sealed class StarPromptPopup : Form
 {
     private const int ShadowPad = 16;
     private const int CardWidth = 408;
-    private const int CardHeight = 144;
+    private const int CardHeightCollapsed = 144;
+    private const int CardHeightExpanded = 216;
+
+    private static readonly string[] QuickLangs =
+    [
+        "English", "Arabic", "French", "Spanish",
+        "German", "Turkish", "Japanese", "Korean"
+    ];
 
     private static readonly Color CardBg = Color.FromArgb(248, 22, 23, 34);
     private static readonly Color ChipBg = Color.FromArgb(255, 31, 33, 46);
@@ -60,11 +67,15 @@ public sealed class StarPromptPopup : Form
     private float _readHoverT;
     private float _langHoverT;
     private float _closeHoverT;
+    private bool _langMenuOpen;
+    private int _hoverLangChip = -1;
     private bool _closing;
     private bool _completed;
     private DateTime _animStart;
     private enum AnimState { Entering, Idle, Exiting }
     private AnimState _animState = AnimState.Entering;
+
+    private int CurrentCardHeight => _langMenuOpen ? CardHeightExpanded : CardHeightCollapsed;
 
     public StarPromptPopup(Point cursorPos, string selectedText, string defaultLanguage)
     {
@@ -82,7 +93,7 @@ public sealed class StarPromptPopup : Form
         if (_langIndex < 0) _langIndex = 0;
 
         var totalW = CardWidth + ShadowPad * 2;
-        var totalH = CardHeight + ShadowPad * 2;
+        var totalH = CardHeightCollapsed + ShadowPad * 2;
 
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
@@ -96,7 +107,7 @@ public sealed class StarPromptPopup : Form
         Location = new Point(_targetX, _targetY + 20);
 
         _animStart = DateTime.UtcNow;
-        _animTimer = new System.Windows.Forms.Timer { Interval = 15 };
+        _animTimer = new System.Windows.Forms.Timer { Interval = 8 }; // 120fps
         _animTimer.Tick += OnAnimTick;
 
         MouseMove += OnCanvasMouseMove;
@@ -125,20 +136,29 @@ public sealed class StarPromptPopup : Form
 
     private string CurrentLanguage => AppSettings.SupportedLanguages[_langIndex];
 
-    private void CycleLanguage()
+    private Rectangle GetLangChipRect(int index)
     {
-        _langIndex = (_langIndex + 1) % AppSettings.SupportedLanguages.Length;
+        var col = index % 4;
+        var row = index / 4;
+        return new Rectangle(ShadowPad + 16 + col * 95, ShadowPad + 140 + row * 31, 89, 25);
+    }
+
+    private void ToggleLanguageMenu()
+    {
+        _langMenuOpen = !_langMenuOpen;
+        Size = new Size(CardWidth + ShadowPad * 2, CurrentCardHeight + ShadowPad * 2);
+        RenderLayered();
     }
 
     private void OnAnimTick(object? sender, EventArgs e)
     {
-        _starPhase += 0.12f;
+        _starPhase += 0.06f;
 
-        _casualHoverT += ((_hoverTarget == 1 ? 1f : 0f) - _casualHoverT) * 0.25f;
-        _proHoverT += ((_hoverTarget == 2 ? 1f : 0f) - _proHoverT) * 0.25f;
-        _readHoverT += ((_hoverTarget == 3 ? 1f : 0f) - _readHoverT) * 0.25f;
-        _langHoverT += ((_hoverTarget == 4 ? 1f : 0f) - _langHoverT) * 0.25f;
-        _closeHoverT += ((_hoverTarget == 5 ? 1f : 0f) - _closeHoverT) * 0.25f;
+        _casualHoverT += ((_hoverTarget == 1 ? 1f : 0f) - _casualHoverT) * 0.16f;
+        _proHoverT += ((_hoverTarget == 2 ? 1f : 0f) - _proHoverT) * 0.16f;
+        _readHoverT += ((_hoverTarget == 3 ? 1f : 0f) - _readHoverT) * 0.16f;
+        _langHoverT += ((_hoverTarget == 4 ? 1f : 0f) - _langHoverT) * 0.16f;
+        _closeHoverT += ((_hoverTarget == 5 ? 1f : 0f) - _closeHoverT) * 0.16f;
 
         var elapsed = (DateTime.UtcNow - _animStart).TotalMilliseconds;
 
@@ -180,7 +200,18 @@ public sealed class StarPromptPopup : Form
 
     private void OnCanvasMouseMove(object? sender, MouseEventArgs e)
     {
-        var next = _casualRect.Contains(e.Location) ? 1
+        var hitLang = -1;
+        if (_langMenuOpen)
+        {
+            for (var i = 0; i < QuickLangs.Length; i++)
+            {
+                if (GetLangChipRect(i).Contains(e.Location)) { hitLang = i; break; }
+            }
+        }
+        _hoverLangChip = hitLang;
+
+        var next = hitLang >= 0 ? 6
+            : _casualRect.Contains(e.Location) ? 1
             : _proRect.Contains(e.Location) ? 2
             : _readRect.Contains(e.Location) ? 3
             : _langRect.Contains(e.Location) ? 4
@@ -198,6 +229,21 @@ public sealed class StarPromptPopup : Form
     {
         if (e.Button != MouseButtons.Left) return;
 
+        if (_langMenuOpen)
+        {
+            for (var i = 0; i < QuickLangs.Length; i++)
+            {
+                if (GetLangChipRect(i).Contains(e.Location))
+                {
+                    var chosen = QuickLangs[i];
+                    var idx = Array.FindIndex(AppSettings.SupportedLanguages, l => l.Equals(chosen, StringComparison.OrdinalIgnoreCase));
+                    if (idx >= 0) _langIndex = idx;
+                    ToggleLanguageMenu();
+                    return;
+                }
+            }
+        }
+
         if (_casualRect.Contains(e.Location))
         {
             Finish(new StarPromptDecision(_isLongText ? PromptAction.OpenReader : PromptAction.ReplaceInPlace, TranslationStyle.Casual, CurrentLanguage));
@@ -212,8 +258,7 @@ public sealed class StarPromptPopup : Form
         }
         else if (_langRect.Contains(e.Location))
         {
-            CycleLanguage();
-            RenderLayered();
+            ToggleLanguageMenu();
         }
         else if (_closeRect.Contains(e.Location))
         {
@@ -234,7 +279,7 @@ public sealed class StarPromptPopup : Form
         g.ScaleTransform(_currentScale, _currentScale);
         g.TranslateTransform(-cx, -cy);
 
-        var cardRect = new RectangleF(ShadowPad, ShadowPad, CardWidth, CardHeight);
+        var cardRect = new RectangleF(ShadowPad, ShadowPad, CardWidth, CurrentCardHeight);
         LayeredRenderer.DrawSoftShadowAndSurface(g, cardRect, 18f, CardBg, BorderBase, 1.25f);
 
         // Rotating aurora gradient border shimmer
@@ -353,6 +398,24 @@ public sealed class StarPromptPopup : Form
             AuroraCoral,
             borderColor: ColorLerp.Lerp(Color.FromArgb(130, 72, 120), AuroraCoral, _readHoverT));
 
+        if (_langMenuOpen)
+        {
+            using var chipFontSmall = new Font("Segoe UI", 8.2F, FontStyle.Bold);
+            for (var i = 0; i < QuickLangs.Length; i++)
+            {
+                var r = GetLangChipRect(i);
+                var isSel = QuickLangs[i].Equals(CurrentLanguage, StringComparison.OrdinalIgnoreCase);
+                var bg = isSel ? AuroraIndigo : (i == _hoverLangChip ? Color.FromArgb(50, 55, 80) : Color.FromArgb(34, 37, 54));
+                var border = isSel ? AuroraCyan : Color.FromArgb(56, 62, 88);
+                using var p = VectorIcons.CreateRoundedRect(r, 7);
+                using var b = new SolidBrush(bg);
+                using var pen = new Pen(border, 1f);
+                g.FillPath(b, p);
+                g.DrawPath(pen, p);
+                LayeredRenderer.DrawTextAlphaSafe(g, QuickLangs[i], chipFontSmall, isSel ? Color.White : TextMuted, r, StringAlignment.Center);
+            }
+        }
+
         LayeredRenderer.ApplyBitmap(this, bmp, _currentAlpha);
     }
 
@@ -436,7 +499,7 @@ public sealed class StarPromptPopup : Form
 
             if (key == Keys.Tab)
             {
-                BeginInvoke(() => { CycleLanguage(); RenderLayered(); });
+                BeginInvoke(ToggleLanguageMenu);
                 return true;
             }
 

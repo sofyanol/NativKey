@@ -11,7 +11,16 @@ internal static class Program
             return;
         }
 
-        ApplicationConfiguration.Initialize();
-        Application.Run(new TrayAppContext());
+        // Unlock 1ms multimedia timer resolution for true 120fps animations.
+        NativeMethods.timeBeginPeriod(1);
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            Application.Run(new TrayAppContext());
+        }
+        finally
+        {
+            NativeMethods.timeEndPeriod(1);
+        }
     }
 }

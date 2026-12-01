@@ -70,6 +70,15 @@ public sealed class SmartReaderPopup : Form
         Size = new Size(w, h);
         Opacity = 0;
 
+        try
+        {
+            if (Environment.ProcessPath is { } exe)
+            {
+                Icon = Icon.ExtractAssociatedIcon(exe);
+            }
+        }
+        catch { }
+
         var screen = Screen.FromPoint(cursorPos).WorkingArea;
         var x = Math.Clamp(cursorPos.X - w / 2, screen.Left + 14, screen.Right - w - 14);
         var y = Math.Clamp(cursorPos.Y + 14, screen.Top + 14, screen.Bottom - h - 14);
@@ -252,17 +261,17 @@ public sealed class SmartReaderPopup : Form
         Controls.Add(footer);
         Controls.Add(_headerPanel);
 
-        _animTimer = new System.Windows.Forms.Timer { Interval = 16 };
+        _animTimer = new System.Windows.Forms.Timer { Interval = 8 }; // 120fps
         _animTimer.Tick += (_, _) =>
         {
-            _starPhase += 0.11f;
+            _starPhase += 0.06f;
             if (!_closing && Opacity < 0.98)
             {
-                Opacity = Math.Min(0.98, Opacity + 0.14);
+                Opacity = Math.Min(0.98, Opacity + 0.08);
             }
             else if (_closing)
             {
-                Opacity = Math.Max(0, Opacity - 0.18);
+                Opacity = Math.Max(0, Opacity - 0.10);
                 if (Opacity <= 0.02)
                 {
                     _animTimer.Stop();

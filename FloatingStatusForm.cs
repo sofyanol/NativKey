@@ -46,7 +46,7 @@ public sealed class FloatingStatusForm : Form
         TopMost = true;
         Size = new Size(248, 70);
 
-        _animTimer = new System.Windows.Forms.Timer { Interval = 15 };
+        _animTimer = new System.Windows.Forms.Timer { Interval = 8 }; // 120fps
         _animTimer.Tick += OnAnimTick;
 
         _hideTimer = new System.Windows.Forms.Timer();
@@ -71,12 +71,12 @@ public sealed class FloatingStatusForm : Form
 
     private void OnAnimTick(object? sender, EventArgs e)
     {
-        _starPhase += 0.14f;
+        _starPhase += 0.07f;
         _dotTick++;
 
         if (_kind == StatusPillKind.Success && _checkProgress < 1f)
         {
-            _checkProgress = Math.Min(1f, _checkProgress + 0.09f);
+            _checkProgress = Math.Min(1f, _checkProgress + 0.055f);
         }
 
         var elapsed = (DateTime.UtcNow - _animStart).TotalMilliseconds;
@@ -182,7 +182,7 @@ public sealed class FloatingStatusForm : Form
         }
 
         var displayText = _kind == StatusPillKind.Loading
-            ? _baseText.TrimEnd('.') + new string('.', (_dotTick / 18) % 4)
+            ? _baseText.TrimEnd('.') + new string('.', (_dotTick / 34) % 4)
             : _baseText;
 
         using var font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
