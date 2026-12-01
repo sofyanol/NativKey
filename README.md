@@ -6,13 +6,13 @@
 
 **Ultra-lightweight Windows background utility for instant, natural English translation powered by Google Gemini.**
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI)
+[![Download EXE](https://img.shields.io/badge/Download-QuickTranslateAI.exe%20(Standalone)-E07A5F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI)
 [![Runtime](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![AI](https://img.shields.io/badge/Powered%20By-Google%20Gemini-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://aistudio.google.com/)
-[![Size](https://img.shields.io/badge/Size-~163%20KB-E07A5F?style=for-the-badge)](https://github.com/sofyanol/QuickTranslateAI/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](LICENSE)
 
-[Download Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest) • [Features](#-key-features) • [Visual Tour](#-visual-tour) • [Shortcuts](#-global-shortcuts) • [Quick Start](#-quick-start)
+[Download Standalone .exe](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) • [Features](#-key-features) • [Visual Tour](#-visual-tour) • [Shortcuts](#-global-shortcuts) • [Quick Start](#-quick-start)
 
 </div>
 
@@ -78,8 +78,8 @@ Native Windows 11 dark title bar, rounded cards, one-click connection test, and 
 
 ## 🛠️ Quick Start
 
-1. Download **`QuickTranslateAI-v1.2.0.zip`** from the [Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest) and extract it.
-2. Run **`QuickTranslateAI.exe`** (requires [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
+1. Download **`QuickTranslateAI.exe`** directly from the [Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) — **single standalone `.exe`, no installation or runtime required** (or grab the lightweight `.zip` if you already have .NET 10 Desktop Runtime).
+2. Double-click **`QuickTranslateAI.exe`** to start it in your Windows system tray.
 3. Click the **Google AI Studio** link in Settings to create a free API key with your personal Google account.
 4. Paste your key, click **Test Connection**, and hit **Save Settings**.
 

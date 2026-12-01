@@ -6,20 +6,20 @@ namespace QuickTranslateAI;
 public sealed class StarPromptPopup : Form
 {
     private const int ShadowPad = 14;
-    private const int CardWidth = 356;
-    private const int CardHeight = 136;
+    private const int CardWidth = 362;
+    private const int CardHeight = 138;
 
-    private static readonly Color CardBg = Color.FromArgb(248, 25, 26, 32);
-    private static readonly Color ChipBg = Color.FromArgb(255, 35, 37, 45);
-    private static readonly Color BorderColor = Color.FromArgb(210, 62, 66, 80);
+    private static readonly Color CardBg = Color.FromArgb(248, 23, 24, 30);
+    private static readonly Color ChipBg = Color.FromArgb(255, 34, 36, 44);
+    private static readonly Color BorderColor = Color.FromArgb(200, 62, 66, 80);
     private static readonly Color TextPrimary = Color.FromArgb(243, 244, 248);
     private static readonly Color TextMuted = Color.FromArgb(156, 163, 175);
     private static readonly Color StarPrimary = Color.FromArgb(236, 148, 118);
     private static readonly Color StarSecondary = Color.FromArgb(165, 180, 252);
     private static readonly Color CasualBg = Color.FromArgb(224, 122, 95);
-    private static readonly Color CasualHover = Color.FromArgb(238, 140, 112);
+    private static readonly Color CasualHover = Color.FromArgb(242, 142, 114);
     private static readonly Color ProBg = Color.FromArgb(40, 43, 53);
-    private static readonly Color ProHover = Color.FromArgb(55, 60, 74);
+    private static readonly Color ProHover = Color.FromArgb(58, 63, 78);
 
     private readonly TaskCompletionSource<TranslationStyle?> _tcs = new();
     private readonly string _previewText;
@@ -27,10 +27,9 @@ public sealed class StarPromptPopup : Form
     private readonly System.Windows.Forms.Timer _animTimer;
     private NativeMethods.PopupKeyInterceptor? _keyHook;
 
-    // Coordinates relative to full layered bitmap (with ShadowPad offset)
-    private readonly Rectangle _closeRect = new(ShadowPad + 318, ShadowPad + 12, 24, 24);
-    private readonly Rectangle _casualRect = new(ShadowPad + 16, ShadowPad + 86, 156, 36);
-    private readonly Rectangle _proRect = new(ShadowPad + 182, ShadowPad + 86, 158, 36);
+    private readonly Rectangle _closeRect = new(ShadowPad + 324, ShadowPad + 12, 24, 24);
+    private readonly Rectangle _casualRect = new(ShadowPad + 16, ShadowPad + 88, 159, 36);
+    private readonly Rectangle _proRect = new(ShadowPad + 185, ShadowPad + 88, 161, 36);
 
     private readonly int _targetX;
     private readonly int _targetY;
@@ -38,6 +37,9 @@ public sealed class StarPromptPopup : Form
     private float _currentScale = 0.90f;
     private byte _currentAlpha;
     private int _hoverTarget; // 0=none, 1=casual, 2=pro, 3=close
+    private float _casualHoverT;
+    private float _proHoverT;
+    private float _closeHoverT;
     private bool _closing;
     private bool _completed;
     private DateTime _animStart;
@@ -78,7 +80,6 @@ public sealed class StarPromptPopup : Form
             {
                 _hoverTarget = 0;
                 Cursor = Cursors.Default;
-                RenderLayered();
             }
         };
         MouseUp += OnCanvasMouseUp;
@@ -99,11 +100,17 @@ public sealed class StarPromptPopup : Form
     private void OnAnimTick(object? sender, EventArgs e)
     {
         _starPhase += 0.12f;
+
+        // Smooth 60fps hover color interpolation
+        _casualHoverT += ((_hoverTarget == 1 ? 1f : 0f) - _casualHoverT) * 0.25f;
+        _proHoverT += ((_hoverTarget == 2 ? 1f : 0f) - _proHoverT) * 0.25f;
+        _closeHoverT += ((_hoverTarget == 3 ? 1f : 0f) - _closeHoverT) * 0.25f;
+
         var elapsed = (DateTime.UtcNow - _animStart).TotalMilliseconds;
 
         if (_animState == AnimState.Entering)
         {
-            var t = Math.Clamp((float)(elapsed / 240.0), 0f, 1f);
+            var t = Math.Clamp((float)(elapsed / 250.0), 0f, 1f);
             var ease = 1f - MathF.Pow(1f - t, 3f);
             var back = 1f + 1.3f * MathF.Pow(t - 1f, 3f) + 0.3f * MathF.Pow(t - 1f, 2f);
             _currentScale = 0.90f + 0.10f * back;
@@ -148,7 +155,6 @@ public sealed class StarPromptPopup : Form
         {
             _hoverTarget = next;
             Cursor = next == 0 ? Cursors.Default : Cursors.Hand;
-            RenderLayered();
         }
     }
 
@@ -186,6 +192,19 @@ public sealed class StarPromptPopup : Form
         var cardRect = new RectangleF(ShadowPad, ShadowPad, CardWidth, CardHeight);
         LayeredRenderer.DrawSoftShadowAndSurface(g, cardRect, 18f, CardBg, BorderColor, 1.25f);
 
+        // Subtle rotating AI gradient sheen along border
+        using (var shimmerPath = VectorIcons.CreateRoundedRect(cardRect, 18f))
+        {
+            var angle = (_starPhase * 24f) % 360f;
+            using var gradBrush = new LinearGradientBrush(
+                cardRect,
+                Color.FromArgb(95, StarPrimary),
+                Color.FromArgb(95, StarSecondary),
+                angle);
+            using var gradPen = new Pen(gradBrush, 1.2f);
+            g.DrawPath(gradPen, shimmerPath);
+        }
+
         // Twinkling 4-point star cluster + Title
         VectorIcons.DrawTwinklingStarCluster(g, cardRect.X + 16, cardRect.Y + 13, _starPhase, StarPrimary, StarSecondary);
 
@@ -197,17 +216,17 @@ public sealed class StarPromptPopup : Form
             TextPrimary,
             new RectangleF(cardRect.X + 41, cardRect.Y + 11, 260, 26));
 
-        // Close button
-        if (_hoverTarget == 3)
+        // Smooth hover close button
+        if (_closeHoverT > 0.02f)
         {
             using var closeBg = VectorIcons.CreateRoundedRect(_closeRect, 6);
-            using var closeBrush = new SolidBrush(Color.FromArgb(52, 56, 68));
+            using var closeBrush = new SolidBrush(Color.FromArgb((int)(_closeHoverT * 58), 255, 255, 255));
             g.FillPath(closeBrush, closeBg);
         }
-        VectorIcons.DrawCloseCross(g, _closeRect.X + 12f, _closeRect.Y + 12f, 4.2f, _hoverTarget == 3 ? TextPrimary : TextMuted);
+        VectorIcons.DrawCloseCross(g, _closeRect.X + 12f, _closeRect.Y + 12f, 4.2f, ColorLerp.Lerp(TextMuted, TextPrimary, _closeHoverT));
 
         // Read-only selected text preview chip
-        var chipRect = new RectangleF(cardRect.X + 16, cardRect.Y + 44, CardWidth - 32, 32);
+        var chipRect = new RectangleF(cardRect.X + 16, cardRect.Y + 45, CardWidth - 32, 32);
         using (var chipPath = VectorIcons.CreateRoundedRect(chipRect, 9))
         using (var chipBrush = new SolidBrush(ChipBg))
         using (var chipPen = new Pen(Color.FromArgb(48, 52, 64), 1f))
@@ -234,13 +253,13 @@ public sealed class StarPromptPopup : Form
             Color.FromArgb(215, 220, 232),
             new RectangleF(chipRect.X + 10, chipRect.Y, chipRect.Width - 78, chipRect.Height));
 
-        // Casual & Professional action pills
+        // Casual & Professional action pills with smooth hover color lerp
         DrawActionButton(
             g,
             _casualRect,
             "Casual",
             "1",
-            _hoverTarget == 1 ? CasualHover : CasualBg,
+            ColorLerp.Lerp(CasualBg, CasualHover, _casualHoverT),
             Color.FromArgb(20, 21, 25),
             Color.FromArgb(40, 0, 0, 0),
             Color.FromArgb(24, 24, 28),
@@ -251,12 +270,12 @@ public sealed class StarPromptPopup : Form
             _proRect,
             "Professional",
             "2",
-            _hoverTarget == 2 ? ProHover : ProBg,
+            ColorLerp.Lerp(ProBg, ProHover, _proHoverT),
             TextPrimary,
             Color.FromArgb(62, 66, 80),
             TextMuted,
             starColor: StarSecondary,
-            borderColor: Color.FromArgb(64, 68, 82));
+            borderColor: ColorLerp.Lerp(Color.FromArgb(64, 68, 82), StarSecondary, _proHoverT * 0.45f));
 
         LayeredRenderer.ApplyBitmap(this, bmp, _currentAlpha);
     }

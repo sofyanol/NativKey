@@ -50,20 +50,34 @@ internal static class VectorIcons
         DrawFourPointStar(g, x + 16.5f, y + 12.5f, s3, Color.FromArgb(190, primary));
     }
 
-    public static void DrawCheckmark(Graphics g, float x, float y, float size, Color color)
+    public static void DrawCheckmark(Graphics g, float x, float y, float size, Color color, float progress = 1f)
     {
-        using var pen = new Pen(color, 2f)
+        progress = Math.Clamp(progress, 0f, 1f);
+        if (progress <= 0.01f) return;
+
+        using var pen = new Pen(color, 2.1f)
         {
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
             LineJoin = LineJoin.Round
         };
-        g.DrawLines(pen,
-        [
-            new PointF(x, y + size * 0.52f),
-            new PointF(x + size * 0.36f, y + size * 0.86f),
-            new PointF(x + size, y + size * 0.16f)
-        ]);
+
+        var p0 = new PointF(x, y + size * 0.52f);
+        var p1 = new PointF(x + size * 0.36f, y + size * 0.86f);
+        var p2 = new PointF(x + size, y + size * 0.16f);
+
+        if (progress < 0.42f)
+        {
+            var t = progress / 0.42f;
+            var mid = new PointF(p0.X + (p1.X - p0.X) * t, p0.Y + (p1.Y - p0.Y) * t);
+            g.DrawLine(pen, p0, mid);
+        }
+        else
+        {
+            var t = (progress - 0.42f) / 0.58f;
+            var end = new PointF(p1.X + (p2.X - p1.X) * t, p1.Y + (p2.Y - p1.Y) * t);
+            g.DrawLines(pen, [p0, p1, end]);
+        }
     }
 
     public static void DrawWarningDot(Graphics g, float x, float y, float size, Color color)

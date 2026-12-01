@@ -12,10 +12,9 @@ public enum StatusPillKind
 
 public sealed class FloatingStatusForm : Form
 {
-    private const int ShadowPad = 12;
+    private const int ShadowPad = 14;
 
-    private static readonly Color SurfaceBg = Color.FromArgb(245, 25, 26, 32);
-    private static readonly Color BorderNormal = Color.FromArgb(200, 62, 66, 79);
+    private static readonly Color SurfaceBg = Color.FromArgb(246, 23, 24, 30);
     private static readonly Color StarPrimary = Color.FromArgb(236, 148, 118);
     private static readonly Color StarSecondary = Color.FromArgb(165, 180, 252);
     private static readonly Color SuccessColor = Color.FromArgb(52, 211, 153);
@@ -24,10 +23,11 @@ public sealed class FloatingStatusForm : Form
     private readonly System.Windows.Forms.Timer _animTimer;
     private readonly System.Windows.Forms.Timer _hideTimer;
 
-    private string _text = string.Empty;
+    private string _baseText = string.Empty;
     private StatusPillKind _kind = StatusPillKind.Loading;
-    private Color _borderColor = BorderNormal;
     private float _starPhase;
+    private float _checkProgress;
+    private int _dotTick;
     private int _pillWidth = 220;
     private int _pillHeight = 42;
     private int _targetX;
@@ -44,7 +44,7 @@ public sealed class FloatingStatusForm : Form
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
         TopMost = true;
-        Size = new Size(244, 66);
+        Size = new Size(248, 70);
 
         _animTimer = new System.Windows.Forms.Timer { Interval = 15 };
         _animTimer.Tick += OnAnimTick;
@@ -72,13 +72,19 @@ public sealed class FloatingStatusForm : Form
     private void OnAnimTick(object? sender, EventArgs e)
     {
         _starPhase += 0.14f;
+        _dotTick++;
+
+        if (_kind == StatusPillKind.Success && _checkProgress < 1f)
+        {
+            _checkProgress = Math.Min(1f, _checkProgress + 0.09f);
+        }
+
         var elapsed = (DateTime.UtcNow - _animStart).TotalMilliseconds;
 
         if (_animState == AnimState.Entering)
         {
-            var t = Math.Clamp((float)(elapsed / 240.0), 0f, 1f);
-            var ease = 1f - MathF.Pow(1f - t, 3f); // EaseOutCubic
-            // Subtle spring overshoot on scale (0.90 -> 1.015 -> 1.0)
+            var t = Math.Clamp((float)(elapsed / 250.0), 0f, 1f);
+            var ease = 1f - MathF.Pow(1f - t, 3f);
             var back = 1f + 1.4f * MathF.Pow(t - 1f, 3f) + 0.4f * MathF.Pow(t - 1f, 2f);
             _currentScale = 0.90f + 0.10f * back;
             _currentAlpha = (byte)Math.Clamp((int)(ease * 255f), 0, 255);
@@ -95,7 +101,7 @@ public sealed class FloatingStatusForm : Form
         else if (_animState == AnimState.Exiting)
         {
             var t = Math.Clamp((float)(elapsed / 180.0), 0f, 1f);
-            var ease = t * t * t; // EaseInCubic
+            var ease = t * t * t;
             _currentScale = 1f - 0.06f * ease;
             _currentAlpha = (byte)Math.Clamp((int)((1f - ease) * 255f), 0, 255);
             Location = new Point(_targetX, _targetY + (int)MathF.Round(ease * 10f));
@@ -108,7 +114,7 @@ public sealed class FloatingStatusForm : Form
                 return;
             }
         }
-        else if (_kind != StatusPillKind.Loading && _animState == AnimState.Idle)
+        else if (_kind != StatusPillKind.Loading && _checkProgress >= 1f && _animState == AnimState.Idle)
         {
             RenderLayered();
             _animTimer.Stop();
@@ -132,7 +138,6 @@ public sealed class FloatingStatusForm : Form
         using var bmp = new Bitmap(totalW, totalH, PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(bmp);
 
-        // Apply smooth scale around center of the pill
         var cx = totalW / 2f;
         var cy = totalH / 2f;
         g.TranslateTransform(cx, cy);
@@ -140,7 +145,28 @@ public sealed class FloatingStatusForm : Form
         g.TranslateTransform(-cx, -cy);
 
         var pillRect = new RectangleF(ShadowPad, ShadowPad, _pillWidth, _pillHeight);
-        LayeredRenderer.DrawSoftShadowAndSurface(g, pillRect, 20f, SurfaceBg, _borderColor, 1.25f);
+        var borderColor = _kind switch
+        {
+            StatusPillKind.Success => Color.FromArgb(200, 52, 168, 128),
+            StatusPillKind.Error => Color.FromArgb(205, 195, 76, 82),
+            _ => Color.FromArgb(190, 68, 72, 86)
+        };
+
+        LayeredRenderer.DrawSoftShadowAndSurface(g, pillRect, 20f, SurfaceBg, borderColor, 1.25f);
+
+        // Subtle animated AI shimmer border while loading
+        if (_kind == StatusPillKind.Loading)
+        {
+            using var shimmerPath = VectorIcons.CreateRoundedRect(pillRect, 20f);
+            var angle = (_starPhase * 32f) % 360f;
+            using var gradBrush = new LinearGradientBrush(
+                pillRect,
+                Color.FromArgb(170, StarPrimary),
+                Color.FromArgb(170, StarSecondary),
+                angle);
+            using var gradPen = new Pen(gradBrush, 1.35f);
+            g.DrawPath(gradPen, shimmerPath);
+        }
 
         switch (_kind)
         {
@@ -148,16 +174,20 @@ public sealed class FloatingStatusForm : Form
                 VectorIcons.DrawTwinklingStarCluster(g, pillRect.X + 14, pillRect.Y + 12, _starPhase, StarPrimary, StarSecondary);
                 break;
             case StatusPillKind.Success:
-                VectorIcons.DrawCheckmark(g, pillRect.X + 16, pillRect.Y + 14, 13, SuccessColor);
+                VectorIcons.DrawCheckmark(g, pillRect.X + 16, pillRect.Y + 14, 13, SuccessColor, _checkProgress);
                 break;
             case StatusPillKind.Error:
                 VectorIcons.DrawWarningDot(g, pillRect.X + 15, pillRect.Y + 13, 15, ErrorColor);
                 break;
         }
 
+        var displayText = _kind == StatusPillKind.Loading
+            ? _baseText.TrimEnd('.') + new string('.', (_dotTick / 18) % 4)
+            : _baseText;
+
         using var font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         var textBounds = new RectangleF(pillRect.X + 38, pillRect.Y, _pillWidth - 52, _pillHeight);
-        LayeredRenderer.DrawTextAlphaSafe(g, _text, font, Color.FromArgb(242, 244, 250), textBounds);
+        LayeredRenderer.DrawTextAlphaSafe(g, displayText, font, Color.FromArgb(242, 244, 250), textBounds);
 
         LayeredRenderer.ApplyBitmap(this, bmp, _currentAlpha);
     }
@@ -165,18 +195,13 @@ public sealed class FloatingStatusForm : Form
     public void ShowStatus(string text, StatusPillKind kind, Point? anchor = null, int autoHideMs = 0)
     {
         _hideTimer.Stop();
-        _text = text;
+        _baseText = text;
         _kind = kind;
-        _borderColor = kind switch
-        {
-            StatusPillKind.Success => Color.FromArgb(210, 52, 168, 128),
-            StatusPillKind.Error => Color.FromArgb(210, 195, 76, 82),
-            _ => BorderNormal
-        };
+        _checkProgress = kind == StatusPillKind.Success ? 0.05f : 1f;
 
         using var font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        var measured = TextRenderer.MeasureText(text, font).Width;
-        _pillWidth = Math.Clamp(measured + 64, 180, 440);
+        var measured = TextRenderer.MeasureText(text + "...", font).Width;
+        _pillWidth = Math.Clamp(measured + 58, 180, 450);
         _pillHeight = 42;
 
         var totalW = _pillWidth + ShadowPad * 2;

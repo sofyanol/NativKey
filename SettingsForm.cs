@@ -10,8 +10,9 @@ public sealed class SettingsForm : Form
     private static readonly Color CardBg = Color.FromArgb(30, 32, 38);
     private static readonly Color CardBorder = Color.FromArgb(48, 51, 61);
     private static readonly Color InputBg = Color.FromArgb(39, 42, 50);
+    private static readonly Color InputHover = Color.FromArgb(54, 58, 70);
     private static readonly Color CoralAccent = Color.FromArgb(224, 122, 95);
-    private static readonly Color CoralHover = Color.FromArgb(237, 138, 110);
+    private static readonly Color CoralHover = Color.FromArgb(240, 140, 112);
     private static readonly Color StarPrimary = Color.FromArgb(236, 148, 118);
     private static readonly Color StarSecondary = Color.FromArgb(165, 180, 252);
     private static readonly Color TextPrimary = Color.FromArgb(241, 243, 247);
@@ -19,7 +20,9 @@ public sealed class SettingsForm : Form
 
     private readonly AppSettings _settings;
     private readonly GeminiTranslator _translator = new();
-    private readonly System.Windows.Forms.Timer _fadeTimer;
+    private readonly System.Windows.Forms.Timer _animTimer;
+    private readonly Panel _headerPanel;
+    private float _starPhase;
 
     private readonly TextBox _apiKeyBox;
     private readonly ComboBox _modelCombo;
@@ -27,19 +30,19 @@ public sealed class SettingsForm : Form
     private readonly TextBox _quickHotkeyBox;
     private readonly TextBox _casualHotkeyBox;
     private readonly TextBox _proHotkeyBox;
-    private readonly CheckBox _autoSelectCheck;
-    private readonly CheckBox _restoreClipboardCheck;
-    private readonly CheckBox _startupCheck;
-    private readonly CheckBox _notifySuccessCheck;
+    private readonly ModernToggle _autoSelectToggle;
+    private readonly ModernToggle _restoreClipboardToggle;
+    private readonly ModernToggle _startupToggle;
+    private readonly ModernToggle _notifySuccessToggle;
     private readonly Label _testStatusLabel;
-    private readonly Button _testButton;
+    private readonly SmoothButton _testButton;
 
     public SettingsForm(AppSettings settings)
     {
         _settings = settings;
 
         Text = "QuickTranslate AI — Settings";
-        ClientSize = new Size(576, 686);
+        ClientSize = new Size(576, 702);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -50,35 +53,33 @@ public sealed class SettingsForm : Form
         ForeColor = TextPrimary;
         Opacity = 0;
 
-        _fadeTimer = new System.Windows.Forms.Timer { Interval = 15 };
-        _fadeTimer.Tick += (_, _) =>
-        {
-            if (Opacity < 1.0)
-            {
-                Opacity = Math.Min(1.0, Opacity + 0.14);
-            }
-            else
-            {
-                _fadeTimer.Stop();
-            }
-        };
-        Shown += (_, _) => _fadeTimer.Start();
-
-        // Header with vector star cluster
-        var header = new Panel
+        // Header with animated twinkling vector star cluster
+        _headerPanel = new Panel
         {
             Dock = DockStyle.Top,
             Height = 68,
             BackColor = HeaderBg,
             Padding = new Padding(56, 14, 22, 10)
         };
-        header.Paint += (_, e) =>
+        _headerPanel.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            VectorIcons.DrawTwinklingStarCluster(e.Graphics, 22, 18, 0.3f, StarPrimary, StarSecondary);
+            VectorIcons.DrawTwinklingStarCluster(e.Graphics, 22, 18, _starPhase, StarPrimary, StarSecondary);
             using var pen = new Pen(CardBorder, 1);
-            e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
+            e.Graphics.DrawLine(pen, 0, _headerPanel.Height - 1, _headerPanel.Width, _headerPanel.Height - 1);
         };
+
+        _animTimer = new System.Windows.Forms.Timer { Interval = 16 };
+        _animTimer.Tick += (_, _) =>
+        {
+            if (Opacity < 1.0)
+            {
+                Opacity = Math.Min(1.0, Opacity + 0.14);
+            }
+            _starPhase += 0.08f;
+            _headerPanel.Invalidate(new Rectangle(16, 10, 34, 34));
+        };
+        Shown += (_, _) => _animTimer.Start();
 
         var titleLbl = new Label
         {
@@ -95,8 +96,8 @@ public sealed class SettingsForm : Form
             ForeColor = TextMuted,
             Dock = DockStyle.Fill
         };
-        header.Controls.Add(subTitleLbl);
-        header.Controls.Add(titleLbl);
+        _headerPanel.Controls.Add(subTitleLbl);
+        _headerPanel.Controls.Add(titleLbl);
 
         var mainLayout = new TableLayoutPanel
         {
@@ -139,21 +140,34 @@ public sealed class SettingsForm : Form
             Margin = new Padding(0, 0, 0, 6)
         };
         apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 66));
-        apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128));
+        apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 68));
+        apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 132));
 
         _apiKeyBox = CreateStyledTextBox(_settings.ApiKey);
         _apiKeyBox.UseSystemPasswordChar = true;
 
-        var showKeyBtn = CreateRoundedButton("Show", InputBg, Color.FromArgb(52, 56, 68), TextPrimary);
-        showKeyBtn.Margin = new Padding(6, 0, 6, 0);
+        var showKeyBtn = new SmoothButton("Show")
+        {
+            Dock = DockStyle.Fill,
+            NormalColor = InputBg,
+            HoverColor = InputHover,
+            TextColor = TextPrimary,
+            Margin = new Padding(6, 0, 6, 0)
+        };
         showKeyBtn.Click += (_, _) =>
         {
             _apiKeyBox.UseSystemPasswordChar = !_apiKeyBox.UseSystemPasswordChar;
             showKeyBtn.Text = _apiKeyBox.UseSystemPasswordChar ? "Show" : "Hide";
+            showKeyBtn.Invalidate();
         };
 
-        _testButton = CreateRoundedButton("Test Connection", InputBg, Color.FromArgb(52, 56, 68), TextPrimary);
+        _testButton = new SmoothButton("Test Connection")
+        {
+            Dock = DockStyle.Fill,
+            NormalColor = InputBg,
+            HoverColor = InputHover,
+            TextColor = TextPrimary
+        };
         _testButton.Click += async (_, _) => await RunConnectionTestAsync();
 
         apiRow.Controls.Add(_apiKeyBox, 0, 0);
@@ -232,21 +246,21 @@ public sealed class SettingsForm : Form
         hotkeyContent.Controls.Add(hotkeyGrid);
         hotkeyCard.Controls.Add(hotkeyContent);
 
-        // Card 4: Behavior
+        // Card 4: Behavior with smooth animated pill toggles
         var optionsCard = CreateRoundedCard();
         optionsCard.Margin = new Padding(0);
         var optionsContent = CreateCardStack();
         optionsContent.Controls.Add(CreateSectionLabel("BEHAVIOR"));
 
-        _autoSelectCheck = CreateCheckBox("Auto-select all text in field if nothing is highlighted", _settings.AutoSelectAllIfNoneSelected);
-        _restoreClipboardCheck = CreateCheckBox("Restore previous clipboard content after translating", _settings.RestoreClipboard);
-        _startupCheck = CreateCheckBox("Start automatically in background with Windows", _settings.RunAtStartup);
-        _notifySuccessCheck = CreateCheckBox("Show brief confirmation pill after each translation", _settings.ShowSuccessNotification);
+        _autoSelectToggle = new ModernToggle("Auto-select all text in field if nothing is highlighted", _settings.AutoSelectAllIfNoneSelected);
+        _restoreClipboardToggle = new ModernToggle("Restore previous clipboard content after translating", _settings.RestoreClipboard);
+        _startupToggle = new ModernToggle("Start automatically in background with Windows", _settings.RunAtStartup);
+        _notifySuccessToggle = new ModernToggle("Show brief confirmation pill after each translation", _settings.ShowSuccessNotification);
 
-        optionsContent.Controls.Add(_autoSelectCheck);
-        optionsContent.Controls.Add(_restoreClipboardCheck);
-        optionsContent.Controls.Add(_startupCheck);
-        optionsContent.Controls.Add(_notifySuccessCheck);
+        optionsContent.Controls.Add(_autoSelectToggle);
+        optionsContent.Controls.Add(_restoreClipboardToggle);
+        optionsContent.Controls.Add(_startupToggle);
+        optionsContent.Controls.Add(_notifySuccessToggle);
         optionsCard.Controls.Add(optionsContent);
 
         mainLayout.Controls.Add(apiCard, 0, 0);
@@ -268,10 +282,15 @@ public sealed class SettingsForm : Form
             e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0);
         };
 
-        var saveBtn = CreateRoundedButton("Save Settings", CoralAccent, CoralHover, Color.FromArgb(20, 20, 24));
-        saveBtn.Dock = DockStyle.Right;
-        saveBtn.Width = 132;
-        saveBtn.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        var saveBtn = new SmoothButton("Save Settings")
+        {
+            Dock = DockStyle.Right,
+            Width = 136,
+            NormalColor = CoralAccent,
+            HoverColor = CoralHover,
+            TextColor = Color.FromArgb(20, 20, 24),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold)
+        };
         saveBtn.Click += (_, _) =>
         {
             SaveToSettings();
@@ -279,9 +298,14 @@ public sealed class SettingsForm : Form
             Close();
         };
 
-        var cancelBtn = CreateRoundedButton("Cancel", InputBg, Color.FromArgb(52, 56, 68), TextPrimary);
-        cancelBtn.Dock = DockStyle.Left;
-        cancelBtn.Width = 92;
+        var cancelBtn = new SmoothButton("Cancel")
+        {
+            Dock = DockStyle.Left,
+            Width = 92,
+            NormalColor = InputBg,
+            HoverColor = InputHover,
+            TextColor = TextPrimary
+        };
         cancelBtn.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
@@ -293,7 +317,7 @@ public sealed class SettingsForm : Form
 
         Controls.Add(mainLayout);
         Controls.Add(footer);
-        Controls.Add(header);
+        Controls.Add(_headerPanel);
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -392,39 +416,6 @@ public sealed class SettingsForm : Form
         FlatStyle = FlatStyle.Flat
     };
 
-    private static Button CreateRoundedButton(string text, Color bg, Color hoverBg, Color fg)
-    {
-        var btn = new Button
-        {
-            Text = text,
-            Dock = DockStyle.Fill,
-            BackColor = bg,
-            ForeColor = fg,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand
-        };
-        btn.FlatAppearance.BorderSize = 0;
-        btn.FlatAppearance.MouseOverBackColor = hoverBg;
-        btn.SizeChanged += (_, _) =>
-        {
-            if (btn.Width > 0 && btn.Height > 0)
-            {
-                using var path = VectorIcons.CreateRoundedRect(new RectangleF(0, 0, btn.Width, btn.Height), 8);
-                btn.Region = new Region(path);
-            }
-        };
-        return btn;
-    }
-
-    private static CheckBox CreateCheckBox(string text, bool checkedState) => new()
-    {
-        Text = text,
-        Checked = checkedState,
-        ForeColor = TextPrimary,
-        AutoSize = true,
-        Margin = new Padding(0, 1, 0, 3)
-    };
-
     private static TextBox CreateHotkeyBox(string initialValue)
     {
         var box = CreateStyledTextBox(initialValue);
@@ -460,6 +451,7 @@ public sealed class SettingsForm : Form
     private async Task RunConnectionTestAsync()
     {
         _testButton.Enabled = false;
+        _testButton.Invalidate();
         _testStatusLabel.ForeColor = TextMuted;
         _testStatusLabel.Text = "Testing connection to Google AI...";
 
@@ -468,6 +460,7 @@ public sealed class SettingsForm : Form
         _testStatusLabel.ForeColor = ok ? Color.FromArgb(52, 211, 153) : Color.FromArgb(248, 113, 113);
         _testStatusLabel.Text = message;
         _testButton.Enabled = true;
+        _testButton.Invalidate();
     }
 
     private void SaveToSettings()
@@ -484,10 +477,10 @@ public sealed class SettingsForm : Form
         _settings.QuickHotkey = _quickHotkeyBox.Text.Trim();
         _settings.CasualHotkey = _casualHotkeyBox.Text.Trim();
         _settings.ProfessionalHotkey = _proHotkeyBox.Text.Trim();
-        _settings.AutoSelectAllIfNoneSelected = _autoSelectCheck.Checked;
-        _settings.RestoreClipboard = _restoreClipboardCheck.Checked;
-        _settings.RunAtStartup = _startupCheck.Checked;
-        _settings.ShowSuccessNotification = _notifySuccessCheck.Checked;
+        _settings.AutoSelectAllIfNoneSelected = _autoSelectToggle.Checked;
+        _settings.RestoreClipboard = _restoreClipboardToggle.Checked;
+        _settings.RunAtStartup = _startupToggle.Checked;
+        _settings.ShowSuccessNotification = _notifySuccessToggle.Checked;
         _settings.Save();
     }
 
@@ -495,7 +488,7 @@ public sealed class SettingsForm : Form
     {
         if (disposing)
         {
-            _fadeTimer.Dispose();
+            _animTimer.Dispose();
         }
         base.Dispose(disposing);
     }
