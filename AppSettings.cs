@@ -32,7 +32,8 @@ public sealed class AppSettings
     ];
 
     public string ApiKey { get; set; } = string.Empty;
-    public string Model { get; set; } = "gemini-3-flash-preview";
+    public string Model { get; set; } = "gemini-3.1-flash-lite";
+    public string NativeLanguage { get; set; } = "Arabic";
     public string TargetLanguage { get; set; } = "English";
     public bool SmartAutoDirection { get; set; } = true;
     public TranslationStyle DefaultStyle { get; set; } = TranslationStyle.Casual;
@@ -67,6 +68,10 @@ public sealed class AppSettings
                 var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
                 if (loaded is not null)
                 {
+                    if (string.IsNullOrWhiteSpace(loaded.NativeLanguage))
+                    {
+                        loaded.NativeLanguage = "Arabic";
+                    }
                     if (string.IsNullOrWhiteSpace(loaded.TargetLanguage))
                     {
                         loaded.TargetLanguage = "English";

@@ -59,6 +59,25 @@ internal sealed class SmoothReaderCanvas : Control
         SizeChanged += (_, _) => RebuildLayout();
     }
 
+    private static Font CreateBestReaderFont(bool isArabic, bool isCompactWord)
+    {
+        var size = isCompactWord ? 16F : 11.4F;
+        var style = isCompactWord ? FontStyle.Bold : FontStyle.Regular;
+        string[] candidates = isArabic
+            ? ["IBM Plex Sans Arabic", "Cairo", "Dubai", "Segoe UI Variable Text", "Segoe UI"]
+            : ["Inter", "Segoe UI Variable Text", "Segoe UI"];
+
+        using var installed = new InstalledFontCollection();
+        foreach (var name in candidates)
+        {
+            if (installed.Families.Any(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                return new Font(name, size, style);
+            }
+        }
+        return new Font("Segoe UI", size, style);
+    }
+
     public void SetContent(string text, bool isRtl, bool isError, bool isCompactWord)
     {
         _text = text;
@@ -68,9 +87,7 @@ internal sealed class SmoothReaderCanvas : Control
         _scrollOffset = 0;
 
         _activeFont.Dispose();
-        _activeFont = isCompactWord && !isError
-            ? new Font("Segoe UI", 15F, FontStyle.Bold)
-            : new Font("Segoe UI", 10.8F);
+        _activeFont = CreateBestReaderFont(isRtl || GeminiTranslator.ContainsArabic(text), isCompactWord && !isError);
 
         RebuildLayout();
         Invalidate();

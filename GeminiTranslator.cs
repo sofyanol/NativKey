@@ -36,21 +36,64 @@ public sealed class GeminiTranslator
         return false;
     }
 
-    public static string ResolveSmartTargetLanguage(string sourceText, AppSettings settings)
+    public static (string TargetLanguage, bool OpenReader) ResolveUniversalRoute(
+        string sourceText,
+        bool isEditable,
+        AppSettings settings)
     {
+        var native = string.IsNullOrWhiteSpace(settings.NativeLanguage) ? "Arabic" : settings.NativeLanguage.Trim();
+        var target = string.IsNullOrWhiteSpace(settings.TargetLanguage) ? "English" : settings.TargetLanguage.Trim();
+        if (native.Equals(target, StringComparison.OrdinalIgnoreCase))
+        {
+            target = native.Equals("English", StringComparison.OrdinalIgnoreCase) ? "Arabic" : "English";
+        }
+
         if (!settings.SmartAutoDirection)
         {
-            return settings.TargetLanguage;
+            return (target, !isEditable);
         }
 
-        if (ContainsArabic(sourceText))
+        // Script-aware detection for non-Latin native languages (Arabic, Japanese, Korean, Chinese, Russian)
+        if (native.Equals("Arabic", StringComparison.OrdinalIgnoreCase))
         {
-            return settings.TargetLanguage.Equals("Arabic", StringComparison.OrdinalIgnoreCase)
-                ? "English"
-                : settings.TargetLanguage;
+            return ContainsArabic(sourceText) ? (target, false) : (native, true);
         }
 
-        return "Arabic";
+        if (native.Equals("Japanese", StringComparison.OrdinalIgnoreCase))
+        {
+            var hasJp = sourceText.Any(c => c is >= '\u3040' and <= '\u30FF' or >= '\u4E00' and <= '\u9FFF');
+            return hasJp ? (target, false) : (native, true);
+        }
+
+        if (native.Equals("Korean", StringComparison.OrdinalIgnoreCase))
+        {
+            var hasKo = sourceText.Any(c => c is >= '\uAC00' and <= '\uD7AF' or >= '\u1100' and <= '\u11FF');
+            return hasKo ? (target, false) : (native, true);
+        }
+
+        if (native.StartsWith("Chinese", StringComparison.OrdinalIgnoreCase))
+        {
+            var hasZh = sourceText.Any(c => c is >= '\u4E00' and <= '\u9FFF');
+            return hasZh ? (target, false) : (native, true);
+        }
+
+        if (native.Equals("Russian", StringComparison.OrdinalIgnoreCase))
+        {
+            var hasRu = sourceText.Any(c => c is >= '\u0400' and <= '\u04FF');
+            return hasRu ? (target, false) : (native, true);
+        }
+
+        // For Latin-script native languages (English, French, Spanish, German, Turkish, etc.):
+        // Non-Latin script (e.g., Arabic/Japanese/Cyrillic) is definitely foreign -> translate to Native in Reader.
+        var hasNonLatin = ContainsArabic(sourceText) ||
+            sourceText.Any(c => c is >= '\u0400' and <= '\u04FF' or >= '\u3040' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7AF');
+        if (hasNonLatin)
+        {
+            return (native, true);
+        }
+
+        // Both are Latin script: editable field = writing in Native -> Target in-place; read-only = reading foreign -> Native in Reader.
+        return isEditable ? (target, false) : (native, true);
     }
 
     private static string BuildSystemPrompt(string targetLanguage, TranslationStyle style, bool forReader)

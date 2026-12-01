@@ -20,7 +20,7 @@ public sealed class SettingsForm : Form
 
     private static readonly string[] QuickLanguages =
     [
-        "English", "Arabic", "French", "Spanish",
+        "Arabic", "English", "French", "Spanish",
         "German", "Turkish", "Japanese", "Korean"
     ];
 
@@ -31,8 +31,9 @@ public sealed class SettingsForm : Form
     private float _starPhase;
 
     private readonly ModernInputBox _apiKeyBox;
+    private readonly ModernPillGroup _nativeLangPills;
+    private readonly ModernPillGroup _targetLangPills;
     private readonly ModernPillGroup _modelPills;
-    private readonly ModernPillGroup _langPills;
     private readonly ModernPillGroup _modePills;
     private readonly ModernInputBox _quickHotkeyBox;
     private readonly ModernToggle _smartAutoToggle;
@@ -48,7 +49,7 @@ public sealed class SettingsForm : Form
         _settings = settings;
 
         Text = "QuickTranslate AI — Settings";
-        ClientSize = new Size(640, 704);
+        ClientSize = new Size(640, 766);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -106,7 +107,7 @@ public sealed class SettingsForm : Form
         };
         var subTitleLbl = new Label
         {
-            Text = "Smart auto-direction (AR ↔ EN / Any → AR) & 120fps AI Reader",
+            Text = "Universal 1-shortcut AI translator (Native ↔ Target / Any → Native)",
             Font = new Font("Segoe UI", 8.4F),
             ForeColor = TextMuted,
             Dock = DockStyle.Fill,
@@ -115,20 +116,19 @@ public sealed class SettingsForm : Form
         _headerPanel.Controls.Add(subTitleLbl);
         _headerPanel.Controls.Add(titleLbl);
 
-        // Exact math: 766 - 62 (header) - 56 (footer) = 648px body; minus 22px padding = 626px
         var mainLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(18, 12, 18, 10),
+            Padding = new Padding(18, 10, 18, 8),
             ColumnCount = 1,
             RowCount = 4,
             BackColor = BgDark
         };
         mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 122)); // Card 1
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 218)); // Card 2
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 98));  // Card 3 (Single Smart Shortcut)
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 126)); // Card 4 (toggles)
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 118)); // Card 1
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 294)); // Card 2 (Native + Target + Model + Tone)
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));  // Card 3 (Single Smart Shortcut)
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 124)); // Card 4 (Behavior toggles)
 
         // Card 1: Google AI
         var apiCard = CreateRoundedCard();
@@ -202,37 +202,46 @@ public sealed class SettingsForm : Form
         apiContent.Controls.Add(_testStatusLabel);
         apiCard.Controls.Add(apiContent);
 
-        // Card 2: 1-Click Language, Model & Mode Pills
+        // Card 2: Native Language + Target Language + Model + Tone
         var modelCard = CreateRoundedCard();
         var modelContent = CreateCardStack();
-        modelContent.Controls.Add(CreateSectionLabel("PRIMARY TARGET LANGUAGE  (WHEN TRANSLATING FROM ARABIC)"));
 
-        var langIdx = Array.FindIndex(QuickLanguages, l => l.Equals(_settings.TargetLanguage, StringComparison.OrdinalIgnoreCase));
-        if (langIdx < 0) langIdx = 0;
-        _langPills = new ModernPillGroup(QuickLanguages, langIdx, columns: 4, pillHeight: 27, gap: 6)
+        modelContent.Controls.Add(CreateSectionLabel("MY NATIVE LANGUAGE  (WRITING -> REPLACES; READING -> READER)"));
+        var nativeIdx = Array.FindIndex(QuickLanguages, l => l.Equals(_settings.NativeLanguage, StringComparison.OrdinalIgnoreCase));
+        if (nativeIdx < 0) nativeIdx = 0;
+        _nativeLangPills = new ModernPillGroup(QuickLanguages, nativeIdx, columns: 4, pillHeight: 26, gap: 5)
         {
             Width = 572,
-            Margin = new Padding(0, 0, 0, 8)
+            Margin = new Padding(0, 0, 0, 7)
         };
-        modelContent.Controls.Add(_langPills);
+        modelContent.Controls.Add(_nativeLangPills);
 
-        modelContent.Controls.Add(CreateSectionLabel("GEMINI MODEL & QUICK SHORTCUT MODE"));
+        modelContent.Controls.Add(CreateSectionLabel("TRANSLATE TO  (TARGET LANGUAGE WHEN WRITING IN NATIVE)"));
+        var targetIdx = Array.FindIndex(QuickLanguages, l => l.Equals(_settings.TargetLanguage, StringComparison.OrdinalIgnoreCase));
+        if (targetIdx < 0) targetIdx = 1;
+        _targetLangPills = new ModernPillGroup(QuickLanguages, targetIdx, columns: 4, pillHeight: 26, gap: 5)
+        {
+            Width = 572,
+            Margin = new Padding(0, 0, 0, 7)
+        };
+        modelContent.Controls.Add(_targetLangPills);
 
+        modelContent.Controls.Add(CreateSectionLabel("GEMINI MODEL & TONE"));
         var modelIdx = _settings.Model switch
         {
-            "gemini-3.1-flash-lite" => 1,
+            "gemini-3-flash-preview" => 1,
             "gemini-3.1-pro-preview" => 2,
             _ => 0
         };
-        _modelPills = new ModernPillGroup(["Gemini 3 Flash (Fast)", "3.1 Flash Lite", "3.1 Pro (Quality)"], modelIdx, columns: 3, pillHeight: 27, gap: 6)
+        _modelPills = new ModernPillGroup(["3.1 Flash Lite (Fast)", "Gemini 3 Flash", "3.1 Pro (Quality)"], modelIdx, columns: 3, pillHeight: 26, gap: 5)
         {
             Width = 572,
-            Margin = new Padding(0, 0, 0, 6)
+            Margin = new Padding(0, 0, 0, 5)
         };
         modelContent.Controls.Add(_modelPills);
 
         var modeIdx = _settings.DefaultStyle == TranslationStyle.Professional ? 1 : 0;
-        _modePills = new ModernPillGroup(["Casual Tone (Natural)", "Professional Tone (Business)"], modeIdx, columns: 2, pillHeight: 27, gap: 6)
+        _modePills = new ModernPillGroup(["Casual Tone (Natural)", "Professional Tone (Business)"], modeIdx, columns: 2, pillHeight: 26, gap: 5)
         {
             Width = 572
         };
@@ -247,21 +256,21 @@ public sealed class SettingsForm : Form
         var hotkeyRow = new TableLayoutPanel
         {
             Width = 572,
-            Height = 36,
+            Height = 34,
             ColumnCount = 2,
             RowCount = 1,
             BackColor = CardBg,
-            Margin = new Padding(0, 4, 0, 0)
+            Margin = new Padding(0, 2, 0, 0)
         };
-        hotkeyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
+        hotkeyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 275));
         hotkeyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         var hotkeyDesc = new Label
         {
-            Text = "Translate & Replace (AR) / Smart Reader (Other)",
+            Text = "Native → Target (Replace)  |  Other → Native (Reader)",
             Dock = DockStyle.Fill,
             ForeColor = TextMuted,
-            Font = new Font("Segoe UI", 8.6F),
+            Font = new Font("Segoe UI", 8.4F),
             UseMnemonic = false,
             TextAlign = ContentAlignment.MiddleLeft
         };
@@ -279,7 +288,7 @@ public sealed class SettingsForm : Form
         var optionsContent = CreateCardStack();
         optionsContent.Controls.Add(CreateSectionLabel("SMART BEHAVIOR"));
 
-        _smartAutoToggle = new ModernToggle("Smart Auto-Detect (Arabic → Target, Other → Arabic)", _settings.SmartAutoDirection, CardBg)
+        _smartAutoToggle = new ModernToggle("Universal Auto-Detect (Native ↔ Target / Any → Native)", _settings.SmartAutoDirection, CardBg)
         {
             Size = new Size(572, 24)
         };
@@ -287,7 +296,7 @@ public sealed class SettingsForm : Form
         var toggleGrid = new TableLayoutPanel
         {
             Width = 572,
-            Height = 54,
+            Height = 52,
             ColumnCount = 2,
             RowCount = 2,
             BackColor = CardBg,
@@ -382,7 +391,7 @@ public sealed class SettingsForm : Form
         {
             Dock = DockStyle.Fill,
             BackColor = CardBg,
-            Padding = new Padding(15, 10, 15, 8),
+            Padding = new Padding(15, 9, 15, 7),
             Margin = new Padding(0, 0, 0, 8)
         };
         card.SizeChanged += (_, _) =>
@@ -421,30 +430,6 @@ public sealed class SettingsForm : Form
         Margin = new Padding(0, 0, 0, 5)
     };
 
-    private static Panel CreateHotkeyCell(string label, ModernInputBox box)
-    {
-        var cell = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(0, 0, 8, 2),
-            BackColor = CardBg
-        };
-        var lbl = new Label
-        {
-            Text = label,
-            Dock = DockStyle.Top,
-            Height = 19,
-            ForeColor = TextMuted,
-            Font = new Font("Segoe UI", 8.2F),
-            UseMnemonic = false
-        };
-        box.Dock = DockStyle.Top;
-        box.Height = 31;
-        cell.Controls.Add(box);
-        cell.Controls.Add(lbl);
-        return cell;
-    }
-
     private static ModernInputBox CreateHotkeyBox(string initialValue)
     {
         var box = new ModernInputBox(initialValue, isPassword: false, readOnly: true, centerText: true);
@@ -470,9 +455,9 @@ public sealed class SettingsForm : Form
 
     private string GetSelectedModelId() => _modelPills.SelectedIndex switch
     {
-        1 => "gemini-3.1-flash-lite",
+        1 => "gemini-3-flash-preview",
         2 => "gemini-3.1-pro-preview",
-        _ => "gemini-3-flash-preview"
+        _ => "gemini-3.1-flash-lite"
     };
 
     private async Task RunConnectionTestAsync()
@@ -482,7 +467,7 @@ public sealed class SettingsForm : Form
         _testStatusLabel.ForeColor = TextMuted;
         _testStatusLabel.Text = "Testing connection to Google AI...";
 
-        var (ok, message) = await _translator.TestConnectionAsync(_apiKeyBox.Text, GetSelectedModelId(), _langPills.SelectedItem);
+        var (ok, message) = await _translator.TestConnectionAsync(_apiKeyBox.Text, GetSelectedModelId(), _targetLangPills.SelectedItem);
 
         _testStatusLabel.ForeColor = ok ? Color.FromArgb(52, 211, 153) : Color.FromArgb(248, 113, 113);
         _testStatusLabel.Text = message;
@@ -494,7 +479,8 @@ public sealed class SettingsForm : Form
     {
         _settings.ApiKey = _apiKeyBox.Text.Trim();
         _settings.Model = GetSelectedModelId();
-        _settings.TargetLanguage = _langPills.SelectedItem;
+        _settings.NativeLanguage = _nativeLangPills.SelectedItem;
+        _settings.TargetLanguage = _targetLangPills.SelectedItem;
         _settings.DefaultStyle = _modePills.SelectedIndex == 1
             ? TranslationStyle.Professional
             : TranslationStyle.Casual;

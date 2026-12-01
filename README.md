@@ -1,80 +1,80 @@
-<div align="center">
+﻿<div align="center">
 
 ![QuickTranslate AI v2.0 Banner](assets/banner.jpg)
 
-# ✦ QuickTranslate AI
+# âœ¦ QuickTranslate AI
 
-**Ultra-lightweight Windows background utility for instant, natural multi-language AI translation & smart reading — powered by Google Gemini.**
+**Ultra-lightweight Windows background utility for instant, natural multi-language AI translation & smart reading â€” powered by Google Gemini.**
 
-[![Download Installer](https://img.shields.io/badge/Installer-QuickTranslateAI--Setup.exe-6366F1?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe)
-[![Download Portable EXE](https://img.shields.io/badge/Standalone-QuickTranslateAI.exe-38BDF8?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe)
-[![Version](https://img.shields.io/badge/Release-v2.0.0-F472B6?style=for-the-badge)](https://github.com/sofyanol/QuickTranslateAI/releases/latest)
+[![Download Installer](https://img.shields.io/badge/Installer-QuickTranslateAI--Setup.exe-6366F1?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/TypeLingua/releases/latest/download/QuickTranslateAI-Setup.exe)
+[![Download Portable EXE](https://img.shields.io/badge/Standalone-QuickTranslateAI.exe-38BDF8?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/sofyanol/TypeLingua/releases/latest/download/QuickTranslateAI.exe)
+[![Version](https://img.shields.io/badge/Release-v2.0.0-F472B6?style=for-the-badge)](https://github.com/sofyanol/TypeLingua/releases/latest)
 [![AI](https://img.shields.io/badge/Powered%20By-Google%20Gemini-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://aistudio.google.com/)
-[![Donate with PayPal](https://img.shields.io/badge/☕_Support-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/ncp/payment/HZXA4F94TEA2A)
+[![Donate with PayPal](https://img.shields.io/badge/â˜•_Support-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/ncp/payment/HZXA4F94TEA2A)
 [![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](LICENSE)
 
-[Download Installer (.exe)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe) • [Standalone (.exe)](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) • [What's New](#-whats-new-in-v200) • [Visual Tour](#-visual-tour) • [Shortcuts](#-global-shortcuts) • [☕ Support](#-support-the-project)
+[Download Installer (.exe)](https://github.com/sofyanol/TypeLingua/releases/latest/download/QuickTranslateAI-Setup.exe) â€¢ [Standalone (.exe)](https://github.com/sofyanol/TypeLingua/releases/latest/download/QuickTranslateAI.exe) â€¢ [What's New](#-whats-new-in-v200) â€¢ [Visual Tour](#-visual-tour) â€¢ [Shortcuts](#-global-shortcuts) â€¢ [â˜• Support](#-support-the-project)
 
 </div>
 
 ---
 
-## 🔥 What's New in v2.0.0
+## ðŸ”¥ What's New in v2.0.0
 
 | Feature | What It Does |
 | :--- | :--- |
-| **🌍 Multi-Language + Primary Default** | Translate into **any language** (English, Arabic, French, Spanish, German, Turkish, Japanese, Korean, or custom). Set your permanent default language and switch on the fly with `Tab`. |
-| **📖 Smart Adaptive Reader (`Ctrl+Alt+R`)** | Highlight a **single word** or a **full-page article** on any webpage/PDF—opens an intelligent, self-sizing AI reader window with dictionary explanations for words and clean multi-paragraph layout for long text. |
-| **✦ Aurora AI Visuals & 60fps Motion** | Redesigned midnight-obsidian UI with rotating Indigo/Cyan/Rose aurora borders, twinkling 4-point vector stars, animated pill toggle switches, and silky-smooth scale/slide/fade animations. |
+| **ðŸŒ Multi-Language + Primary Default** | Translate into **any language** (English, Arabic, French, Spanish, German, Turkish, Japanese, Korean, or custom). Set your permanent default language and switch on the fly with `Tab`. |
+| **ðŸ“– Smart Adaptive Reader (`Ctrl+Alt+R`)** | Highlight a **single word** or a **full-page article** on any webpage/PDFâ€”opens an intelligent, self-sizing AI reader window with dictionary explanations for words and clean multi-paragraph layout for long text. |
+| **âœ¦ Aurora AI Visuals & 60fps Motion** | Redesigned midnight-obsidian UI with rotating Indigo/Cyan/Rose aurora borders, twinkling 4-point vector stars, animated pill toggle switches, and silky-smooth scale/slide/fade animations. |
 
 ---
 
-## 📸 Visual Tour
+## ðŸ“¸ Visual Tour
 
-### ✦ Non-Focus-Stealing Starry Prompt
-Press **`Ctrl + Alt + T`** anywhere. Your text stays highlighted in your app while a 60fps animated starry prompt glides in with a live target-language pill (`→ English ⌄`) and three instant actions: **`Casual [1]`**, **`Pro [2]`**, and **`Read View [3]`**.
+### âœ¦ Non-Focus-Stealing Starry Prompt
+Press **`Ctrl + Alt + T`** anywhere. Your text stays highlighted in your app while a 60fps animated starry prompt glides in with a live target-language pill (`â†’ English âŒ„`) and three instant actions: **`Casual [1]`**, **`Pro [2]`**, and **`Read View [3]`**.
 
 ![Starry Prompt v2.0 Showcase](assets/showcase-star-prompt.jpg)
 
 ---
 
-### 📖 Smart Adaptive Reader Window
-Highlight any read-only text—from a single unfamiliar word to an entire webpage—and press **`Ctrl + Alt + R`** (or click **`Read View [3]`**). The reader adapts its size automatically, lets you switch between `Casual` / `Professional` or change target languages on the spot, and copies with one click.
+### ðŸ“– Smart Adaptive Reader Window
+Highlight any read-only textâ€”from a single unfamiliar word to an entire webpageâ€”and press **`Ctrl + Alt + R`** (or click **`Read View [3]`**). The reader adapts its size automatically, lets you switch between `Casual` / `Professional` or change target languages on the spot, and copies with one click.
 
 ![Smart Adaptive Reader Showcase](assets/showcase-reader.jpg)
 
 ---
 
-### 🎭 Two Distinct AI Tones: Casual vs. Professional
-Whether you're chatting with friends on Discord/WhatsApp or drafting an executive email, Gemini adapts idioms, contractions, and tone naturally—never stiff or robotic.
+### ðŸŽ­ Two Distinct AI Tones: Casual vs. Professional
+Whether you're chatting with friends on Discord/WhatsApp or drafting an executive email, Gemini adapts idioms, contractions, and tone naturallyâ€”never stiff or robotic.
 
 ![Casual vs Professional Comparison](assets/showcase-tones.jpg)
 
 ---
 
-### ⚡ 3-Step Instant Workflow
-Type or highlight in any language or dialect (Arabic Gulf, Egyptian, Levantine, MSA, or any world language) → press one shortcut → translated in under a second.
+### âš¡ 3-Step Instant Workflow
+Type or highlight in any language or dialect (Arabic Gulf, Egyptian, Levantine, MSA, or any world language) â†’ press one shortcut â†’ translated in under a second.
 
 ![3-Step Visual Workflow](assets/showcase-workflow.jpg)
 
 ---
 
-### 🎛️ Aurora Dark-Mode Settings
+### ðŸŽ›ï¸ Aurora Dark-Mode Settings
 Native Windows 11 dark title bar, twinkling header stars, animated pill toggle switches, one-click connection test, and full customization for all 4 global hotkeys and your primary target language.
 
 ![Modern Dark Settings UI](assets/showcase-settings.jpg)
 
 ---
 
-## 🌍 Supported Target Languages
+## ðŸŒ Supported Target Languages
 
 Set your permanent **Default Target Language** in Settings or the System Tray menu, and switch anytime inside the Starry Prompt (`Tab`) or Smart Reader:
 
-> `English` • `Arabic` • `French` • `Spanish` • `German` • `Turkish` • `Japanese` • `Korean` • `Chinese (Simplified)` • `Italian` • `Portuguese` • `Russian` • `+ Any Custom Language`
+> `English` â€¢ `Arabic` â€¢ `French` â€¢ `Spanish` â€¢ `German` â€¢ `Turkish` â€¢ `Japanese` â€¢ `Korean` â€¢ `Chinese (Simplified)` â€¢ `Italian` â€¢ `Portuguese` â€¢ `Russian` â€¢ `+ Any Custom Language`
 
 ---
 
-## ⌨️ Single Smart Shortcut
+## âŒ¨ï¸ Single Smart Shortcut
 
 | Shortcut | Native Language (Arabic) | Any Other Language (English, French, etc.) |
 | :--- | :--- | :--- |
@@ -84,27 +84,27 @@ Set your permanent **Default Target Language** in Settings or the System Tray me
 
 ---
 
-## 🛠️ Quick Start
+## ðŸ› ï¸ Quick Start
 
-1. Choose your preferred download from the [Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest):
-   * **Option A — Windows Installer (Recommended)**: Download [**`QuickTranslateAI-Setup.exe`**](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI-Setup.exe) to install with Desktop/Start Menu shortcuts, Windows startup option, and Add/Remove Programs uninstaller.
-   * **Option B — Standalone Portable**: Download [**`QuickTranslateAI.exe`**](https://github.com/sofyanol/QuickTranslateAI/releases/latest/download/QuickTranslateAI.exe) and run directly with zero installation.
+1. Choose your preferred download from the [Latest Release](https://github.com/sofyanol/TypeLingua/releases/latest):
+   * **Option A â€” Windows Installer (Recommended)**: Download [**`QuickTranslateAI-Setup.exe`**](https://github.com/sofyanol/TypeLingua/releases/latest/download/QuickTranslateAI-Setup.exe) to install with Desktop/Start Menu shortcuts, Windows startup option, and Add/Remove Programs uninstaller.
+   * **Option B â€” Standalone Portable**: Download [**`QuickTranslateAI.exe`**](https://github.com/sofyanol/TypeLingua/releases/latest/download/QuickTranslateAI.exe) and run directly with zero installation.
 2. Click the **Google AI Studio** link in Settings to create a free API key with your personal Google account.
 3. Paste your key, choose your primary target language, click **Test Connection**, and hit **Save Settings**.
 
 ---
 
-## 🧩 Build From Source
+## ðŸ§© Build From Source
 
 ```bash
-git clone https://github.com/sofyanol/QuickTranslateAI.git
+git clone https://github.com/sofyanol/TypeLingua.git
 cd QuickTranslateAI
 dotnet publish -c Release -o dist
 ```
 
 ---
 
-## ☕ Support the Project
+## â˜• Support the Project
 
 If **QuickTranslate AI** helps you communicate faster and more naturally, please consider supporting its ongoing development and maintenance!
 
@@ -120,6 +120,7 @@ If **QuickTranslate AI** helps you communicate faster and more naturally, please
 
 ---
 
-## 📄 License
+## ðŸ“„ License
 
 Released under the [MIT License](LICENSE).
+

@@ -12,9 +12,9 @@ public sealed class TrayAppContext : ApplicationContext
     private readonly NotifyIcon _trayIcon;
     private readonly Icon _appIcon;
 
-    private ToolStripMenuItem _askModeItem = null!;
     private ToolStripMenuItem _casualModeItem = null!;
     private ToolStripMenuItem _proModeItem = null!;
+    private readonly List<ToolStripMenuItem> _nativeLangItems = [];
     private readonly List<ToolStripMenuItem> _langItems = [];
     private SettingsForm? _openSettingsForm;
     private bool _isTranslating;
@@ -27,7 +27,7 @@ public sealed class TrayAppContext : ApplicationContext
         _trayIcon = new NotifyIcon
         {
             Icon = _appIcon,
-            Text = $"QuickTranslate AI ({_settings.TargetLanguage})",
+            Text = $"QuickTranslate AI ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})",
             Visible = true,
             ContextMenuStrip = BuildContextMenu()
         };
@@ -37,7 +37,7 @@ public sealed class TrayAppContext : ApplicationContext
         RegisterHotkeys();
         UpdateMenuChecks();
 
-        AppLogger.Info($"Started. Model={_settings.Model}, Lang={_settings.TargetLanguage}, Style={_settings.DefaultStyle}, Quick={_settings.QuickHotkey}, Reader={_settings.ReaderHotkey}");
+        AppLogger.Info($"Started. Model={_settings.Model}, Native={_settings.NativeLanguage}, Target={_settings.TargetLanguage}, Style={_settings.DefaultStyle}, Hotkey={_settings.QuickHotkey}");
 
         if (string.IsNullOrWhiteSpace(_settings.ApiKey))
         {
@@ -54,13 +54,20 @@ public sealed class TrayAppContext : ApplicationContext
     {
         var menu = new ContextMenuStrip();
 
-        var modeMenu = new ToolStripMenuItem("Quick Shortcut Mode");
-        _askModeItem = new ToolStripMenuItem("Starry Prompt (Choose Style & Reader)", null, (_, _) => SetDefaultStyle(TranslationStyle.AskPopup));
-        _casualModeItem = new ToolStripMenuItem("Always Casual", null, (_, _) => SetDefaultStyle(TranslationStyle.Casual));
-        _proModeItem = new ToolStripMenuItem("Always Professional", null, (_, _) => SetDefaultStyle(TranslationStyle.Professional));
-        modeMenu.DropDownItems.AddRange([_askModeItem, _casualModeItem, _proModeItem]);
+        var modeMenu = new ToolStripMenuItem("Translation Tone");
+        _casualModeItem = new ToolStripMenuItem("Casual (Natural)", null, (_, _) => SetDefaultStyle(TranslationStyle.Casual));
+        _proModeItem = new ToolStripMenuItem("Professional (Business)", null, (_, _) => SetDefaultStyle(TranslationStyle.Professional));
+        modeMenu.DropDownItems.AddRange([_casualModeItem, _proModeItem]);
 
-        var langMenu = new ToolStripMenuItem("Primary Target Language");
+        var nativeMenu = new ToolStripMenuItem("My Native Language");
+        foreach (var lang in AppSettings.SupportedLanguages)
+        {
+            var item = new ToolStripMenuItem(lang, null, (_, _) => SetNativeLanguage(lang));
+            _nativeLangItems.Add(item);
+            nativeMenu.DropDownItems.Add(item);
+        }
+
+        var langMenu = new ToolStripMenuItem("Translate To");
         foreach (var lang in AppSettings.SupportedLanguages)
         {
             var item = new ToolStripMenuItem(lang, null, (_, _) => SetTargetLanguage(lang));
@@ -71,8 +78,9 @@ public sealed class TrayAppContext : ApplicationContext
         var settingsItem = new ToolStripMenuItem("Settings...", null, (_, _) => OpenSettings());
         var exitItem = new ToolStripMenuItem("Exit", null, (_, _) => ExitApplication());
 
-        menu.Items.Add(modeMenu);
+        menu.Items.Add(nativeMenu);
         menu.Items.Add(langMenu);
+        menu.Items.Add(modeMenu);
         menu.Items.Add(settingsItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
@@ -87,19 +95,31 @@ public sealed class TrayAppContext : ApplicationContext
         UpdateMenuChecks();
     }
 
+    private void SetNativeLanguage(string language)
+    {
+        _settings.NativeLanguage = language;
+        _settings.Save();
+        _trayIcon.Text = $"QuickTranslate AI ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
+        UpdateMenuChecks();
+    }
+
     private void SetTargetLanguage(string language)
     {
         _settings.TargetLanguage = language;
         _settings.Save();
-        _trayIcon.Text = $"QuickTranslate AI ({_settings.TargetLanguage})";
+        _trayIcon.Text = $"QuickTranslate AI ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
         UpdateMenuChecks();
     }
 
     private void UpdateMenuChecks()
     {
-        _askModeItem.Checked = _settings.DefaultStyle == TranslationStyle.AskPopup;
-        _casualModeItem.Checked = _settings.DefaultStyle == TranslationStyle.Casual;
+        _casualModeItem.Checked = _settings.DefaultStyle != TranslationStyle.Professional;
         _proModeItem.Checked = _settings.DefaultStyle == TranslationStyle.Professional;
+
+        foreach (var item in _nativeLangItems)
+        {
+            item.Checked = item.Text?.Equals(_settings.NativeLanguage, StringComparison.OrdinalIgnoreCase) == true;
+        }
 
         foreach (var item in _langItems)
         {
@@ -166,13 +186,8 @@ public sealed class TrayAppContext : ApplicationContext
                 return;
             }
 
-            var isNativeArabic = GeminiTranslator.ContainsArabic(capturedText);
             var effectiveStyle = requestedStyle == TranslationStyle.AskPopup ? TranslationStyle.Casual : requestedStyle;
-            var targetLang = GeminiTranslator.ResolveSmartTargetLanguage(capturedText, _settings);
-
-            // Native language (Arabic) -> translate & replace immediately in-place.
-            // Any other language -> translate to Arabic & open Smart Reader window.
-            var openReader = !isNativeArabic;
+            var (targetLang, openReader) = GeminiTranslator.ResolveUniversalRoute(capturedText, isEditable, _settings);
 
             if (openReader)
             {
@@ -235,7 +250,7 @@ public sealed class TrayAppContext : ApplicationContext
         }
         finally
         {
-            _trayIcon.Text = $"QuickTranslate AI ({_settings.TargetLanguage})";
+            _trayIcon.Text = $"QuickTranslate AI ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
             _isTranslating = false;
         }
     }
@@ -323,7 +338,7 @@ public sealed class TrayAppContext : ApplicationContext
         {
             RegisterHotkeys();
             UpdateMenuChecks();
-            _trayIcon.Text = $"QuickTranslate AI ({_settings.TargetLanguage})";
+            _trayIcon.Text = $"QuickTranslate AI ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
         }
         _openSettingsForm.Dispose();
         _openSettingsForm = null;
