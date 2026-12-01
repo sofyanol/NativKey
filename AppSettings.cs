@@ -15,13 +15,31 @@ public sealed class AppSettings
     private const string StartupRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string StartupValueName = "QuickTranslateAI";
 
+    public static readonly string[] SupportedLanguages =
+    [
+        "English",
+        "Arabic",
+        "French",
+        "Spanish",
+        "German",
+        "Turkish",
+        "Japanese",
+        "Korean",
+        "Chinese (Simplified)",
+        "Italian",
+        "Portuguese",
+        "Russian"
+    ];
+
     public string ApiKey { get; set; } = string.Empty;
     public string Model { get; set; } = "gemini-3-flash-preview";
+    public string TargetLanguage { get; set; } = "English";
     public TranslationStyle DefaultStyle { get; set; } = TranslationStyle.AskPopup;
 
     public string QuickHotkey { get; set; } = "Ctrl+Alt+T";
     public string CasualHotkey { get; set; } = "Ctrl+Alt+C";
     public string ProfessionalHotkey { get; set; } = "Ctrl+Alt+P";
+    public string ReaderHotkey { get; set; } = "Ctrl+Alt+R";
 
     public bool AutoSelectAllIfNoneSelected { get; set; } = true;
     public bool RestoreClipboard { get; set; } = true;
@@ -48,6 +66,14 @@ public sealed class AppSettings
                 var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
                 if (loaded is not null)
                 {
+                    if (string.IsNullOrWhiteSpace(loaded.TargetLanguage))
+                    {
+                        loaded.TargetLanguage = "English";
+                    }
+                    if (string.IsNullOrWhiteSpace(loaded.ReaderHotkey))
+                    {
+                        loaded.ReaderHotkey = "Ctrl+Alt+R";
+                    }
                     return loaded;
                 }
             }

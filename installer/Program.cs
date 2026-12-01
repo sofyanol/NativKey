@@ -104,7 +104,7 @@ internal sealed class SetupForm : Form
         };
         header.Controls.Add(new Label
         {
-            Text = "Install QuickTranslate AI v1.3.0",
+            Text = "Install QuickTranslate AI v2.0.0",
             Font = new Font("Segoe UI", 13F, FontStyle.Bold),
             ForeColor = TextPrimary,
             Dock = DockStyle.Top,
@@ -323,7 +323,7 @@ internal sealed class SetupForm : Form
             using (var uninstKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\QuickTranslateAI"))
             {
                 uninstKey.SetValue("DisplayName", "QuickTranslate AI");
-                uninstKey.SetValue("DisplayVersion", "1.3.0");
+                uninstKey.SetValue("DisplayVersion", "2.0.0");
                 uninstKey.SetValue("Publisher", "sofyanol");
                 uninstKey.SetValue("UninstallString", $"\"{setupCopy}\" --uninstall");
                 uninstKey.SetValue("InstallLocation", installDir);

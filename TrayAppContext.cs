@@ -15,6 +15,7 @@ public sealed class TrayAppContext : ApplicationContext
     private ToolStripMenuItem _askModeItem = null!;
     private ToolStripMenuItem _casualModeItem = null!;
     private ToolStripMenuItem _proModeItem = null!;
+    private readonly List<ToolStripMenuItem> _langItems = [];
     private SettingsForm? _openSettingsForm;
     private bool _isTranslating;
 
@@ -26,7 +27,7 @@ public sealed class TrayAppContext : ApplicationContext
         _trayIcon = new NotifyIcon
         {
             Icon = _appIcon,
-            Text = "QuickTranslate AI - Ready",
+            Text = $"QuickTranslate AI ({_settings.TargetLanguage})",
             Visible = true,
             ContextMenuStrip = BuildContextMenu()
         };
@@ -34,9 +35,9 @@ public sealed class TrayAppContext : ApplicationContext
         _trayIcon.DoubleClick += (_, _) => OpenSettings();
 
         RegisterHotkeys();
-        UpdateModeMenuChecks();
+        UpdateMenuChecks();
 
-        AppLogger.Info($"Started. Model={_settings.Model}, Style={_settings.DefaultStyle}, Quick={_settings.QuickHotkey}");
+        AppLogger.Info($"Started. Model={_settings.Model}, Lang={_settings.TargetLanguage}, Style={_settings.DefaultStyle}, Quick={_settings.QuickHotkey}, Reader={_settings.ReaderHotkey}");
 
         if (string.IsNullOrWhiteSpace(_settings.ApiKey))
         {
@@ -54,15 +55,24 @@ public sealed class TrayAppContext : ApplicationContext
         var menu = new ContextMenuStrip();
 
         var modeMenu = new ToolStripMenuItem("Quick Shortcut Mode");
-        _askModeItem = new ToolStripMenuItem("Starry Prompt (Confirm & Choose Style)", null, (_, _) => SetDefaultStyle(TranslationStyle.AskPopup));
+        _askModeItem = new ToolStripMenuItem("Starry Prompt (Choose Style & Reader)", null, (_, _) => SetDefaultStyle(TranslationStyle.AskPopup));
         _casualModeItem = new ToolStripMenuItem("Always Casual", null, (_, _) => SetDefaultStyle(TranslationStyle.Casual));
         _proModeItem = new ToolStripMenuItem("Always Professional", null, (_, _) => SetDefaultStyle(TranslationStyle.Professional));
         modeMenu.DropDownItems.AddRange([_askModeItem, _casualModeItem, _proModeItem]);
+
+        var langMenu = new ToolStripMenuItem("Primary Target Language");
+        foreach (var lang in AppSettings.SupportedLanguages)
+        {
+            var item = new ToolStripMenuItem(lang, null, (_, _) => SetTargetLanguage(lang));
+            _langItems.Add(item);
+            langMenu.DropDownItems.Add(item);
+        }
 
         var settingsItem = new ToolStripMenuItem("Settings...", null, (_, _) => OpenSettings());
         var exitItem = new ToolStripMenuItem("Exit", null, (_, _) => ExitApplication());
 
         menu.Items.Add(modeMenu);
+        menu.Items.Add(langMenu);
         menu.Items.Add(settingsItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
@@ -74,14 +84,27 @@ public sealed class TrayAppContext : ApplicationContext
     {
         _settings.DefaultStyle = style;
         _settings.Save();
-        UpdateModeMenuChecks();
+        UpdateMenuChecks();
     }
 
-    private void UpdateModeMenuChecks()
+    private void SetTargetLanguage(string language)
+    {
+        _settings.TargetLanguage = language;
+        _settings.Save();
+        _trayIcon.Text = $"QuickTranslate AI ({_settings.TargetLanguage})";
+        UpdateMenuChecks();
+    }
+
+    private void UpdateMenuChecks()
     {
         _askModeItem.Checked = _settings.DefaultStyle == TranslationStyle.AskPopup;
         _casualModeItem.Checked = _settings.DefaultStyle == TranslationStyle.Casual;
         _proModeItem.Checked = _settings.DefaultStyle == TranslationStyle.Professional;
+
+        foreach (var item in _langItems)
+        {
+            item.Checked = item.Text?.Equals(_settings.TargetLanguage, StringComparison.OrdinalIgnoreCase) == true;
+        }
     }
 
     private void RegisterHotkeys()
@@ -89,19 +112,24 @@ public sealed class TrayAppContext : ApplicationContext
         _hotkeyManager.UnregisterAll();
 
         var errors = new List<string>();
-        if (!_hotkeyManager.TryRegister(_settings.QuickHotkey, () => _ = HandleTranslateAsync(_settings.DefaultStyle), out var err1) && err1 is not null)
+        if (!_hotkeyManager.TryRegister(_settings.QuickHotkey, () => _ = HandleTranslateAsync(_settings.DefaultStyle, forceReader: false), out var err1) && err1 is not null)
         {
             errors.Add(err1);
         }
 
-        if (!_hotkeyManager.TryRegister(_settings.CasualHotkey, () => _ = HandleTranslateAsync(TranslationStyle.Casual), out var err2) && err2 is not null)
+        if (!_hotkeyManager.TryRegister(_settings.CasualHotkey, () => _ = HandleTranslateAsync(TranslationStyle.Casual, forceReader: false), out var err2) && err2 is not null)
         {
             errors.Add(err2);
         }
 
-        if (!_hotkeyManager.TryRegister(_settings.ProfessionalHotkey, () => _ = HandleTranslateAsync(TranslationStyle.Professional), out var err3) && err3 is not null)
+        if (!_hotkeyManager.TryRegister(_settings.ProfessionalHotkey, () => _ = HandleTranslateAsync(TranslationStyle.Professional, forceReader: false), out var err3) && err3 is not null)
         {
             errors.Add(err3);
+        }
+
+        if (!_hotkeyManager.TryRegister(_settings.ReaderHotkey, () => _ = HandleTranslateAsync(TranslationStyle.Casual, forceReader: true), out var err4) && err4 is not null)
+        {
+            errors.Add(err4);
         }
 
         if (errors.Count > 0)
@@ -111,11 +139,11 @@ public sealed class TrayAppContext : ApplicationContext
         }
         else
         {
-            AppLogger.Info($"Hotkeys registered: Quick={_settings.QuickHotkey}, Casual={_settings.CasualHotkey}, Pro={_settings.ProfessionalHotkey}");
+            AppLogger.Info($"Hotkeys registered: Quick={_settings.QuickHotkey}, Casual={_settings.CasualHotkey}, Pro={_settings.ProfessionalHotkey}, Reader={_settings.ReaderHotkey}");
         }
     }
 
-    private async Task HandleTranslateAsync(TranslationStyle requestedStyle)
+    private async Task HandleTranslateAsync(TranslationStyle requestedStyle, bool forceReader)
     {
         if (_isTranslating) return;
         _isTranslating = true;
@@ -126,7 +154,7 @@ public sealed class TrayAppContext : ApplicationContext
 
         try
         {
-            AppLogger.Info($"Hotkey triggered. RequestedStyle={requestedStyle}");
+            AppLogger.Info($"Hotkey triggered. Style={requestedStyle}, ForceReader={forceReader}");
 
             if (string.IsNullOrWhiteSpace(_settings.ApiKey))
             {
@@ -159,31 +187,52 @@ public sealed class TrayAppContext : ApplicationContext
             }
 
             var effectiveStyle = requestedStyle;
-            if (effectiveStyle == TranslationStyle.AskPopup)
+            var targetLang = _settings.TargetLanguage;
+            var openReader = forceReader;
+
+            if (!forceReader && effectiveStyle == TranslationStyle.AskPopup)
             {
-                using var popup = new StarPromptPopup(cursorAnchor, capturedText);
-                var chosen = await popup.PickAsync();
-                if (chosen is null)
+                using var popup = new StarPromptPopup(cursorAnchor, capturedText, _settings.TargetLanguage);
+                var decision = await popup.PickAsync();
+                if (decision is null)
                 {
                     if (previousClipboard is not null) SafeClipboardSetText(previousClipboard);
                     return;
                 }
 
-                effectiveStyle = chosen.Value;
+                effectiveStyle = decision.Style;
+                targetLang = decision.TargetLanguage;
+                openReader = decision.Action == PromptAction.OpenReader;
+            }
+
+            if (openReader)
+            {
+                if (previousClipboard is not null) SafeClipboardSetText(previousClipboard);
+                var reader = new SmartReaderPopup(
+                    cursorAnchor,
+                    capturedText,
+                    effectiveStyle,
+                    targetLang,
+                    _translator,
+                    _settings.ApiKey,
+                    _settings.Model);
+                reader.Show();
+                return;
             }
 
             _trayIcon.Text = "QuickTranslate AI - Translating...";
-            _statusPill.ShowStatus("Translating...", StatusPillKind.Loading, cursorAnchor);
+            _statusPill.ShowStatus($"Translating to {targetLang}...", StatusPillKind.Loading, cursorAnchor);
 
             var sw = Stopwatch.StartNew();
             var translated = await _translator.TranslateAsync(
                 capturedText,
                 effectiveStyle,
+                targetLang,
                 _settings.ApiKey,
                 _settings.Model);
             sw.Stop();
 
-            AppLogger.Info($"Translated ({effectiveStyle}, {_settings.Model}) in {sw.ElapsedMilliseconds}ms.");
+            AppLogger.Info($"Translated ({effectiveStyle} -> {targetLang}, {_settings.Model}) in {sw.ElapsedMilliseconds}ms.");
 
             if (targetWindow != 0 && NativeMethods.GetForegroundWindow() != targetWindow)
             {
@@ -196,8 +245,8 @@ public sealed class TrayAppContext : ApplicationContext
 
             if (_settings.ShowSuccessNotification)
             {
-                var label = effectiveStyle == TranslationStyle.Professional ? "Professional" : "Casual";
-                _statusPill.ShowStatus($"Translated ({label})", StatusPillKind.Success, cursorAnchor, 1100);
+                var label = effectiveStyle == TranslationStyle.Professional ? "Pro" : "Casual";
+                _statusPill.ShowStatus($"Translated to {targetLang} ({label})", StatusPillKind.Success, cursorAnchor, 1150);
             }
             else
             {
@@ -217,7 +266,7 @@ public sealed class TrayAppContext : ApplicationContext
         }
         finally
         {
-            _trayIcon.Text = "QuickTranslate AI - Ready";
+            _trayIcon.Text = $"QuickTranslate AI ({_settings.TargetLanguage})";
             _isTranslating = false;
         }
     }
@@ -232,7 +281,6 @@ public sealed class TrayAppContext : ApplicationContext
 
         var copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 320);
         var text = copied && SafeClipboardContainsText() ? SafeClipboardGetText() : null;
-        AppLogger.Info($"Capture step1 (Ctrl+C): copied={copied}, len={text?.Length ?? 0}");
 
         if (string.IsNullOrWhiteSpace(text) && _settings.AutoSelectAllIfNoneSelected)
         {
@@ -249,7 +297,6 @@ public sealed class TrayAppContext : ApplicationContext
             }
             copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 350);
             text = copied && SafeClipboardContainsText() ? SafeClipboardGetText() : null;
-            AppLogger.Info($"Capture step2 (Ctrl+A + Ctrl+C): copied={copied}, len={text?.Length ?? 0}");
         }
 
         return (string.IsNullOrWhiteSpace(text) ? null : text, false);
@@ -306,7 +353,8 @@ public sealed class TrayAppContext : ApplicationContext
         if (_openSettingsForm.ShowDialog() == DialogResult.OK)
         {
             RegisterHotkeys();
-            UpdateModeMenuChecks();
+            UpdateMenuChecks();
+            _trayIcon.Text = $"QuickTranslate AI ({_settings.TargetLanguage})";
         }
         _openSettingsForm.Dispose();
         _openSettingsForm = null;
@@ -333,8 +381,8 @@ public sealed class TrayAppContext : ApplicationContext
         using var brush = new LinearGradientBrush(
             new Point(0, 0),
             new Point(32, 32),
-            Color.FromArgb(224, 122, 95),
-            Color.FromArgb(99, 102, 241));
+            Color.FromArgb(99, 102, 241),
+            Color.FromArgb(244, 114, 182));
         g.FillPath(brush, path);
 
         VectorIcons.DrawFourPointStar(g, 16, 16, 9.5f, Color.White);

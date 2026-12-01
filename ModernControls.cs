@@ -49,7 +49,7 @@ public sealed class ModernToggle : Control
         }
     }
 
-    public ModernToggle(string text, bool initialChecked)
+    public ModernToggle(string text, bool initialChecked, Color? backColor = null)
     {
         Text = text;
         _checked = initialChecked;
@@ -63,8 +63,8 @@ public sealed class ModernToggle : Control
             true);
 
         Cursor = Cursors.Hand;
-        Size = new Size(498, 28);
-        BackColor = Color.FromArgb(30, 32, 38);
+        Size = new Size(510, 28);
+        BackColor = backColor ?? Color.FromArgb(29, 31, 43);
         Font = new Font("Segoe UI", 9.2F);
 
         _animTimer = new System.Windows.Forms.Timer { Interval = 15 };

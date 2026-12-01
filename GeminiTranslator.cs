@@ -1,6 +1,5 @@
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace QuickTranslateAI;
 
@@ -8,40 +7,64 @@ public sealed class GeminiTranslator
 {
     private static readonly HttpClient Http = new()
     {
-        Timeout = TimeSpan.FromSeconds(20)
+        Timeout = TimeSpan.FromSeconds(30)
     };
 
-    private const string CasualSystemPrompt =
-        """
-        You are an expert native English translator and localization writer.
-        Translate the user's text (from any language or dialect, including Arabic dialects such as Gulf/Saudi, Egyptian, Levantine, or MSA) into natural, everyday, casual English—the way native English speakers actually talk and text with friends or on social media.
-        Rules:
-        - Use natural contractions, idiomatic phrasing, and match the original tone, energy, humor, or emotion.
-        - Avoid robotic, literal, or textbook phrasing.
-        - Preserve emojis, line breaks, @mentions, and URLs.
-        - Output ONLY the translated English text. Do NOT add quotes, explanations, notes, or prefixes.
-        """;
+    private static string BuildSystemPrompt(string targetLanguage, TranslationStyle style, bool forReader, int sourceLength)
+    {
+        var toneDesc = style == TranslationStyle.Professional
+            ? $"polished, clear, natural, professional {targetLanguage} suitable for emails, business messages, and formal communication"
+            : $"natural, everyday, casual {targetLanguage}—the way native speakers actually talk and text";
 
-    private const string ProfessionalSystemPrompt =
-        """
-        You are an expert executive communications specialist and native English translator.
-        Translate the user's text (from any language or dialect, including Arabic dialects or MSA) into polished, clear, natural, professional English suitable for emails, Slack/Teams, business messages, and formal communication.
-        Rules:
-        - Keep it confident, courteous, and modern—never stiff, archaic, or robotic.
-        - Preserve line breaks, @mentions, and URLs.
-        - Output ONLY the translated English text. Do NOT add quotes, explanations, notes, or prefixes.
-        """;
+        if (forReader && sourceLength <= 45)
+        {
+            return $"""
+                You are an expert bilingual dictionary and AI translator.
+                Translate the user's word or short phrase into {targetLanguage} ({toneDesc}).
+                Format cleanly in plain text (no markdown # or **):
+                Line 1: The best natural translation.
+                Line 2: A brief 1-sentence explanation of meaning/nuance in {targetLanguage}.
+                Line 3: One short natural example sentence.
+                """;
+        }
 
-    public async Task<string> TranslateAsync(string text, TranslationStyle style, string apiKey, string model, CancellationToken ct = default)
+        if (forReader)
+        {
+            return $"""
+                You are an expert native {targetLanguage} translator.
+                Translate the user's text accurately and naturally into {toneDesc}.
+                Rules:
+                - Preserve paragraph breaks, structure, lists, and meaning cleanly.
+                - Output ONLY the translated {targetLanguage} text in clean plain text (no markdown ** or ##, no intro/outro).
+                """;
+        }
+
+        return $"""
+            You are an expert native {targetLanguage} translator and localization writer.
+            Translate the user's text (from any language or dialect, including Arabic dialects such as Gulf/Saudi, Egyptian, Levantine, or MSA) into {toneDesc}.
+            Rules:
+            - Avoid robotic, literal, or textbook phrasing.
+            - Preserve emojis, line breaks, @mentions, and URLs.
+            - Output ONLY the translated {targetLanguage} text. Do NOT add quotes, explanations, notes, or prefixes.
+            """;
+    }
+
+    public async Task<string> TranslateAsync(
+        string text,
+        TranslationStyle style,
+        string targetLanguage,
+        string apiKey,
+        string model,
+        bool forReader = false,
+        CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException("Google AI API key is missing. Open Settings to add your key.");
         }
 
-        var systemPrompt = style == TranslationStyle.Professional
-            ? ProfessionalSystemPrompt
-            : CasualSystemPrompt;
+        var lang = string.IsNullOrWhiteSpace(targetLanguage) ? "English" : targetLanguage.Trim();
+        var systemPrompt = BuildSystemPrompt(lang, style, forReader, text.Trim().Length);
 
         var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey.Trim())}";
 
@@ -90,11 +113,11 @@ public sealed class GeminiTranslator
         throw new InvalidOperationException("Gemini returned an empty response. Please try again.");
     }
 
-    public async Task<(bool Ok, string Message)> TestConnectionAsync(string apiKey, string model, CancellationToken ct = default)
+    public async Task<(bool Ok, string Message)> TestConnectionAsync(string apiKey, string model, string targetLanguage = "English", CancellationToken ct = default)
     {
         try
         {
-            var result = await TranslateAsync("السلام عليكم، كيف حالك؟", TranslationStyle.Casual, apiKey, model, ct);
+            var result = await TranslateAsync("السلام عليكم، كيف حالك؟", TranslationStyle.Casual, targetLanguage, apiKey, model, forReader: false, ct);
             return (true, $"Connected! Sample: {result}");
         }
         catch (Exception ex)

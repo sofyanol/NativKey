@@ -69,9 +69,10 @@ Native Windows 11 dark title bar, rounded cards, one-click connection test, and 
 
 | Shortcut | Action | Description |
 | :--- | :--- | :--- |
-| **`Ctrl + Alt + T`** | **Quick Translate** | Highlights text & opens the animated Starry Prompt (`Casual` / `Professional`) |
-| **`Ctrl + Alt + C`** | **Direct Casual** | Instantly translates & replaces in natural everyday English |
-| **`Ctrl + Alt + P`** | **Direct Professional** | Instantly translates & replaces in polished business English |
+| **`Ctrl + Alt + T`** | **Quick Translate** | Highlights text & opens the animated Starry Prompt (`Casual` / `Pro` / `Read View` + Language) |
+| **`Ctrl + Alt + C`** | **Direct Casual** | Instantly translates & replaces in natural everyday tone |
+| **`Ctrl + Alt + P`** | **Direct Professional** | Instantly translates & replaces in polished business tone |
+| **`Ctrl + Alt + R`** | **Smart Reader Window** | Opens an adaptive AI reader window for any selected word, paragraph, or full page |
 
 > Every shortcut is customizable inside **Settings** by clicking the box and pressing your preferred key combo.
 

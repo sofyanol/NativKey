@@ -5,18 +5,18 @@ namespace QuickTranslateAI;
 
 public sealed class SettingsForm : Form
 {
-    private static readonly Color BgDark = Color.FromArgb(20, 21, 25);
-    private static readonly Color HeaderBg = Color.FromArgb(25, 26, 31);
-    private static readonly Color CardBg = Color.FromArgb(30, 32, 38);
-    private static readonly Color CardBorder = Color.FromArgb(48, 51, 61);
-    private static readonly Color InputBg = Color.FromArgb(39, 42, 50);
-    private static readonly Color InputHover = Color.FromArgb(54, 58, 70);
-    private static readonly Color CoralAccent = Color.FromArgb(224, 122, 95);
-    private static readonly Color CoralHover = Color.FromArgb(240, 140, 112);
-    private static readonly Color StarPrimary = Color.FromArgb(236, 148, 118);
-    private static readonly Color StarSecondary = Color.FromArgb(165, 180, 252);
-    private static readonly Color TextPrimary = Color.FromArgb(241, 243, 247);
-    private static readonly Color TextMuted = Color.FromArgb(156, 163, 175);
+    private static readonly Color BgDark = Color.FromArgb(18, 19, 26);
+    private static readonly Color HeaderBg = Color.FromArgb(24, 25, 35);
+    private static readonly Color CardBg = Color.FromArgb(29, 31, 43);
+    private static readonly Color CardBorder = Color.FromArgb(48, 52, 74);
+    private static readonly Color InputBg = Color.FromArgb(38, 41, 56);
+    private static readonly Color InputHover = Color.FromArgb(54, 58, 78);
+    private static readonly Color AccentPrimary = Color.FromArgb(99, 102, 241);
+    private static readonly Color AccentHover = Color.FromArgb(124, 127, 252);
+    private static readonly Color StarPrimary = Color.FromArgb(56, 189, 248);
+    private static readonly Color StarSecondary = Color.FromArgb(244, 114, 182);
+    private static readonly Color TextPrimary = Color.FromArgb(243, 244, 250);
+    private static readonly Color TextMuted = Color.FromArgb(156, 163, 184);
 
     private readonly AppSettings _settings;
     private readonly GeminiTranslator _translator = new();
@@ -26,10 +26,12 @@ public sealed class SettingsForm : Form
 
     private readonly TextBox _apiKeyBox;
     private readonly ComboBox _modelCombo;
+    private readonly ComboBox _languageCombo;
     private readonly ComboBox _defaultStyleCombo;
     private readonly TextBox _quickHotkeyBox;
     private readonly TextBox _casualHotkeyBox;
     private readonly TextBox _proHotkeyBox;
+    private readonly TextBox _readerHotkeyBox;
     private readonly ModernToggle _autoSelectToggle;
     private readonly ModernToggle _restoreClipboardToggle;
     private readonly ModernToggle _startupToggle;
@@ -42,7 +44,7 @@ public sealed class SettingsForm : Form
         _settings = settings;
 
         Text = "QuickTranslate AI — Settings";
-        ClientSize = new Size(576, 702);
+        ClientSize = new Size(584, 770);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -53,7 +55,6 @@ public sealed class SettingsForm : Form
         ForeColor = TextPrimary;
         Opacity = 0;
 
-        // Header with animated twinkling vector star cluster
         _headerPanel = new Panel
         {
             Dock = DockStyle.Top,
@@ -91,7 +92,7 @@ public sealed class SettingsForm : Form
         };
         var subTitleLbl = new Label
         {
-            Text = "Instant natural English translation powered by Google Gemini",
+            Text = "Multi-language instant AI translator & smart reader",
             Font = new Font("Segoe UI", 8.5F),
             ForeColor = TextMuted,
             Dock = DockStyle.Fill
@@ -108,9 +109,9 @@ public sealed class SettingsForm : Form
             BackColor = BgDark
         };
         mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 136));
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 126));
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 134));
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 158));
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         // Card 1: Google AI
@@ -121,7 +122,7 @@ public sealed class SettingsForm : Form
         var apiLink = new LinkLabel
         {
             Text = "Get a free API key with your personal Google account →",
-            LinkColor = StarSecondary,
+            LinkColor = StarPrimary,
             ActiveLinkColor = Color.White,
             AutoSize = true,
             Margin = new Padding(0, 0, 0, 8)
@@ -185,12 +186,12 @@ public sealed class SettingsForm : Form
         apiContent.Controls.Add(_testStatusLabel);
         apiCard.Controls.Add(apiContent);
 
-        // Card 2: Model & Style
+        // Card 2: Model, Primary Language & Style
         var modelCard = CreateRoundedCard();
         var modelContent = CreateCardStack();
-        modelContent.Controls.Add(CreateSectionLabel("MODEL & TRANSLATION STYLE"));
+        modelContent.Controls.Add(CreateSectionLabel("MODEL, PRIMARY LANGUAGE & STYLE"));
 
-        var modelGrid = CreateTwoColumnGrid(155, 2);
+        var modelGrid = CreateTwoColumnGrid(165, 3);
         _modelCombo = CreateStyledComboBox();
         _modelCombo.Items.AddRange(
         [
@@ -205,10 +206,15 @@ public sealed class SettingsForm : Form
             _ => 0
         };
 
+        _languageCombo = CreateStyledComboBox();
+        _languageCombo.DropDownStyle = ComboBoxStyle.DropDown; // Allows choosing preset or typing any language
+        _languageCombo.Items.AddRange(AppSettings.SupportedLanguages);
+        _languageCombo.Text = _settings.TargetLanguage;
+
         _defaultStyleCombo = CreateStyledComboBox();
         _defaultStyleCombo.Items.AddRange(
         [
-            "Starry Prompt (Confirm & Choose Casual / Pro)",
+            "Starry Prompt (Confirm & Choose Style / Reader)",
             "Always Casual (Natural Everyday)",
             "Always Professional (Business & Email)"
         ]);
@@ -222,20 +228,23 @@ public sealed class SettingsForm : Form
 
         modelGrid.Controls.Add(CreateFieldLabel("Gemini Model"), 0, 0);
         modelGrid.Controls.Add(_modelCombo, 1, 0);
-        modelGrid.Controls.Add(CreateFieldLabel("Quick Shortcut Mode"), 0, 1);
-        modelGrid.Controls.Add(_defaultStyleCombo, 1, 1);
+        modelGrid.Controls.Add(CreateFieldLabel("Default Target Language"), 0, 1);
+        modelGrid.Controls.Add(_languageCombo, 1, 1);
+        modelGrid.Controls.Add(CreateFieldLabel("Quick Shortcut Mode"), 0, 2);
+        modelGrid.Controls.Add(_defaultStyleCombo, 1, 2);
         modelContent.Controls.Add(modelGrid);
         modelCard.Controls.Add(modelContent);
 
-        // Card 3: Global Hotkeys
+        // Card 3: Global Hotkeys (4 shortcuts including Smart Reader)
         var hotkeyCard = CreateRoundedCard();
         var hotkeyContent = CreateCardStack();
         hotkeyContent.Controls.Add(CreateSectionLabel("GLOBAL HOTKEYS  (CLICK BOX & PRESS KEYS)"));
 
-        var hotkeyGrid = CreateTwoColumnGrid(190, 3);
+        var hotkeyGrid = CreateTwoColumnGrid(195, 4);
         _quickHotkeyBox = CreateHotkeyBox(_settings.QuickHotkey);
         _casualHotkeyBox = CreateHotkeyBox(_settings.CasualHotkey);
         _proHotkeyBox = CreateHotkeyBox(_settings.ProfessionalHotkey);
+        _readerHotkeyBox = CreateHotkeyBox(_settings.ReaderHotkey);
 
         hotkeyGrid.Controls.Add(CreateFieldLabel("Quick Translate"), 0, 0);
         hotkeyGrid.Controls.Add(_quickHotkeyBox, 1, 0);
@@ -243,19 +252,21 @@ public sealed class SettingsForm : Form
         hotkeyGrid.Controls.Add(_casualHotkeyBox, 1, 1);
         hotkeyGrid.Controls.Add(CreateFieldLabel("Direct Professional"), 0, 2);
         hotkeyGrid.Controls.Add(_proHotkeyBox, 1, 2);
+        hotkeyGrid.Controls.Add(CreateFieldLabel("Smart Reader Window"), 0, 3);
+        hotkeyGrid.Controls.Add(_readerHotkeyBox, 1, 3);
         hotkeyContent.Controls.Add(hotkeyGrid);
         hotkeyCard.Controls.Add(hotkeyContent);
 
-        // Card 4: Behavior with smooth animated pill toggles
+        // Card 4: Behavior
         var optionsCard = CreateRoundedCard();
         optionsCard.Margin = new Padding(0);
         var optionsContent = CreateCardStack();
         optionsContent.Controls.Add(CreateSectionLabel("BEHAVIOR"));
 
-        _autoSelectToggle = new ModernToggle("Auto-select all text in field if nothing is highlighted", _settings.AutoSelectAllIfNoneSelected);
-        _restoreClipboardToggle = new ModernToggle("Restore previous clipboard content after translating", _settings.RestoreClipboard);
-        _startupToggle = new ModernToggle("Start automatically in background with Windows", _settings.RunAtStartup);
-        _notifySuccessToggle = new ModernToggle("Show brief confirmation pill after each translation", _settings.ShowSuccessNotification);
+        _autoSelectToggle = new ModernToggle("Auto-select all text in field if nothing is highlighted", _settings.AutoSelectAllIfNoneSelected, CardBg);
+        _restoreClipboardToggle = new ModernToggle("Restore previous clipboard content after translating", _settings.RestoreClipboard, CardBg);
+        _startupToggle = new ModernToggle("Start automatically in background with Windows", _settings.RunAtStartup, CardBg);
+        _notifySuccessToggle = new ModernToggle("Show brief confirmation pill after each translation", _settings.ShowSuccessNotification, CardBg);
 
         optionsContent.Controls.Add(_autoSelectToggle);
         optionsContent.Controls.Add(_restoreClipboardToggle);
@@ -286,9 +297,9 @@ public sealed class SettingsForm : Form
         {
             Dock = DockStyle.Right,
             Width = 136,
-            NormalColor = CoralAccent,
-            HoverColor = CoralHover,
-            TextColor = Color.FromArgb(20, 20, 24),
+            NormalColor = AccentPrimary,
+            HoverColor = AccentHover,
+            TextColor = Color.White,
             Font = new Font("Segoe UI", 9.5F, FontStyle.Bold)
         };
         saveBtn.Click += (_, _) =>
@@ -366,7 +377,7 @@ public sealed class SettingsForm : Form
     {
         var grid = new TableLayoutPanel
         {
-            Width = 504,
+            Width = 512,
             Height = rows * 34,
             ColumnCount = 2,
             RowCount = rows,
@@ -455,7 +466,8 @@ public sealed class SettingsForm : Form
         _testStatusLabel.ForeColor = TextMuted;
         _testStatusLabel.Text = "Testing connection to Google AI...";
 
-        var (ok, message) = await _translator.TestConnectionAsync(_apiKeyBox.Text, GetSelectedModelId());
+        var lang = string.IsNullOrWhiteSpace(_languageCombo.Text) ? "English" : _languageCombo.Text.Trim();
+        var (ok, message) = await _translator.TestConnectionAsync(_apiKeyBox.Text, GetSelectedModelId(), lang);
 
         _testStatusLabel.ForeColor = ok ? Color.FromArgb(52, 211, 153) : Color.FromArgb(248, 113, 113);
         _testStatusLabel.Text = message;
@@ -467,6 +479,7 @@ public sealed class SettingsForm : Form
     {
         _settings.ApiKey = _apiKeyBox.Text.Trim();
         _settings.Model = GetSelectedModelId();
+        _settings.TargetLanguage = string.IsNullOrWhiteSpace(_languageCombo.Text) ? "English" : _languageCombo.Text.Trim();
         _settings.DefaultStyle = _defaultStyleCombo.SelectedIndex switch
         {
             0 => TranslationStyle.AskPopup,
@@ -477,6 +490,7 @@ public sealed class SettingsForm : Form
         _settings.QuickHotkey = _quickHotkeyBox.Text.Trim();
         _settings.CasualHotkey = _casualHotkeyBox.Text.Trim();
         _settings.ProfessionalHotkey = _proHotkeyBox.Text.Trim();
+        _settings.ReaderHotkey = _readerHotkeyBox.Text.Trim();
         _settings.AutoSelectAllIfNoneSelected = _autoSelectToggle.Checked;
         _settings.RestoreClipboard = _restoreClipboardToggle.Checked;
         _settings.RunAtStartup = _startupToggle.Checked;

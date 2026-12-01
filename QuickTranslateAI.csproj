@@ -10,6 +10,7 @@
     <AssemblyName>QuickTranslateAI</AssemblyName>
     <Product>QuickTranslate AI</Product>
     <Description>Lightweight background AI translator using Google Gemini</Description>
+    <DefaultItemExcludes>$(DefaultItemExcludes);installer\**;dist\**;dist-standalone\**;dist-setup\**</DefaultItemExcludes>
   </PropertyGroup>
 
 </Project>
