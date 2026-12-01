@@ -170,7 +170,8 @@ public sealed class TrayAppContext : ApplicationContext
 
             await NativeMethods.WaitForModifiersReleaseAsync(1200);
 
-            var (capturedText, accessDenied) = await CaptureActiveTextAsync();
+            var isEditable = NativeMethods.IsFocusedElementEditable();
+            var (capturedText, accessDenied) = await CaptureActiveTextAsync(allowSelectAll: isEditable);
             if (accessDenied)
             {
                 _statusPill.ShowStatus("Target app is elevated (Run QuickTranslate as Admin)", StatusPillKind.Error, cursorAnchor, 2800);
@@ -181,14 +182,15 @@ public sealed class TrayAppContext : ApplicationContext
             if (string.IsNullOrWhiteSpace(capturedText))
             {
                 AppLogger.Info("No text captured from active window.");
-                _statusPill.ShowStatus("Focus a text field or highlight text first", StatusPillKind.Error, cursorAnchor, 2200);
+                _statusPill.ShowStatus("Highlight text or focus a text field first", StatusPillKind.Error, cursorAnchor, 2200);
                 if (previousClipboard is not null) SafeClipboardSetText(previousClipboard);
                 return;
             }
 
             var effectiveStyle = requestedStyle;
             var targetLang = GeminiTranslator.ResolveSmartTargetLanguage(capturedText, _settings);
-            var openReader = forceReader;
+            // Single-shortcut intelligence: read-only selection -> Smart Reader; editable input -> Replace in-place.
+            var openReader = forceReader || !isEditable;
 
             if (!forceReader && effectiveStyle == TranslationStyle.AskPopup)
             {
@@ -271,7 +273,7 @@ public sealed class TrayAppContext : ApplicationContext
         }
     }
 
-    private async Task<(string? Text, bool AccessDenied)> CaptureActiveTextAsync()
+    private async Task<(string? Text, bool AccessDenied)> CaptureActiveTextAsync(bool allowSelectAll)
     {
         var seqBefore = NativeMethods.GetClipboardSequenceNumber();
         if (!await NativeMethods.SendCtrlKeyAsync('C'))
@@ -282,7 +284,7 @@ public sealed class TrayAppContext : ApplicationContext
         var copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 320);
         var text = copied && SafeClipboardContainsText() ? SafeClipboardGetText() : null;
 
-        if (string.IsNullOrWhiteSpace(text) && _settings.AutoSelectAllIfNoneSelected)
+        if (string.IsNullOrWhiteSpace(text) && allowSelectAll && _settings.AutoSelectAllIfNoneSelected)
         {
             if (!await NativeMethods.SendCtrlKeyAsync('A'))
             {

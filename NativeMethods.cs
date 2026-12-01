@@ -192,6 +192,72 @@ internal static class NativeMethods
     [DllImport("winmm.dll")]
     public static extern uint timeEndPeriod(uint uPeriod);
 
+    // Lightweight COM IUIAutomation check to detect if the focused element is an editable text field.
+    private static readonly Guid ClsidCUIAutomation = new("FF48DBA4-60EF-4201-AA87-54103EEF594E");
+    private static readonly Guid IidIUIAutomation = new("30CBE57D-D9D0-452A-AB13-7AC5AC4825EE");
+    private const int UIA_ControlTypePropertyId = 30003;
+    private const int UIA_ValueIsReadOnlyPropertyId = 30046;
+    private const int UIA_EditControlTypeId = 50004;
+    private const int UIA_ComboBoxControlTypeId = 50003;
+
+    [ComImport, Guid("30CBE57D-D9D0-452A-AB13-7AC5AC4825EE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IUIAutomation
+    {
+        void CompareElements();
+        void CompareRuntimeIds();
+        void GetRootElement();
+        void ElementFromHandle();
+        void ElementFromPoint();
+        [PreserveSig] int GetFocusedElement(out IUIAutomationElement element);
+    }
+
+    [ComImport, Guid("D22108AA-8AC5-49A5-837B-37BBB3D92915"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IUIAutomationElement
+    {
+        void SetFocus();
+        void GetRuntimeId();
+        void FindFirst();
+        void FindAll();
+        void FindFirstBuildCache();
+        void FindAllBuildCache();
+        void BuildUpdatedCache();
+        [PreserveSig] int GetCurrentPropertyValue(int propertyId, out object retVal);
+    }
+
+    public static bool IsFocusedElementEditable()
+    {
+        try
+        {
+            var type = Type.GetTypeFromCLSID(ClsidCUIAutomation);
+            if (type is null) return false;
+            var uia = (IUIAutomation?)Activator.CreateInstance(type);
+            if (uia is null) return false;
+
+            if (uia.GetFocusedElement(out var elem) != 0 || elem is null)
+            {
+                return false;
+            }
+
+            if (elem.GetCurrentPropertyValue(UIA_ControlTypePropertyId, out var ctObj) == 0 && ctObj is int ct)
+            {
+                if (ct == UIA_EditControlTypeId || ct == UIA_ComboBoxControlTypeId)
+                {
+                    if (elem.GetCurrentPropertyValue(UIA_ValueIsReadOnlyPropertyId, out var roObj) == 0 && roObj is bool ro && ro)
+                    {
+                        return false;
+                    }
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Fall back to false (Reader) if UIA fails.
+        }
+
+        return false;
+    }
+
     public static void EnableRoundedCorners(nint hwnd)
     {
         try
