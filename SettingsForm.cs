@@ -35,9 +35,6 @@ public sealed class SettingsForm : Form
     private readonly ModernPillGroup _langPills;
     private readonly ModernPillGroup _modePills;
     private readonly ModernInputBox _quickHotkeyBox;
-    private readonly ModernInputBox _casualHotkeyBox;
-    private readonly ModernInputBox _proHotkeyBox;
-    private readonly ModernInputBox _readerHotkeyBox;
     private readonly ModernToggle _smartAutoToggle;
     private readonly ModernToggle _autoSelectToggle;
     private readonly ModernToggle _restoreClipboardToggle;
@@ -51,7 +48,7 @@ public sealed class SettingsForm : Form
         _settings = settings;
 
         Text = "QuickTranslate AI — Settings";
-        ClientSize = new Size(640, 766);
+        ClientSize = new Size(640, 704);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -130,8 +127,8 @@ public sealed class SettingsForm : Form
         mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 122)); // Card 1
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 218)); // Card 2
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 160)); // Card 3 (2x2 hotkeys)
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 126)); // Card 4 (toggles, zero clipping!)
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 98));  // Card 3 (Single Smart Shortcut)
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 126)); // Card 4 (toggles)
 
         // Card 1: Google AI
         var apiCard = CreateRoundedCard();
@@ -234,48 +231,46 @@ public sealed class SettingsForm : Form
         };
         modelContent.Controls.Add(_modelPills);
 
-        var modeIdx = _settings.DefaultStyle switch
-        {
-            TranslationStyle.Casual => 0,
-            TranslationStyle.Professional => 1,
-            TranslationStyle.AskPopup => 2,
-            _ => 0
-        };
-        _modePills = new ModernPillGroup(["Instant Casual", "Instant Professional", "Ask Every Time"], modeIdx, columns: 3, pillHeight: 27, gap: 6)
+        var modeIdx = _settings.DefaultStyle == TranslationStyle.Professional ? 1 : 0;
+        _modePills = new ModernPillGroup(["Casual Tone (Natural)", "Professional Tone (Business)"], modeIdx, columns: 2, pillHeight: 27, gap: 6)
         {
             Width = 572
         };
         modelContent.Controls.Add(_modePills);
         modelCard.Controls.Add(modelContent);
 
-        // Card 3: 4 Global Hotkeys in clean 2x2 grid
+        // Card 3: Single Global Smart Hotkey
         var hotkeyCard = CreateRoundedCard();
         var hotkeyContent = CreateCardStack();
-        hotkeyContent.Controls.Add(CreateSectionLabel("GLOBAL HOTKEYS  (CLICK BOX & PRESS KEYS)"));
+        hotkeyContent.Controls.Add(CreateSectionLabel("GLOBAL SMART SHORTCUT  (CLICK BOX & PRESS KEYS)"));
 
-        var hotkeyGrid = new TableLayoutPanel
+        var hotkeyRow = new TableLayoutPanel
         {
             Width = 572,
-            Height = 112,
+            Height = 36,
             ColumnCount = 2,
-            RowCount = 2,
-            BackColor = CardBg
+            RowCount = 1,
+            BackColor = CardBg,
+            Margin = new Padding(0, 4, 0, 0)
         };
-        hotkeyGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        hotkeyGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        hotkeyGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
-        hotkeyGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        hotkeyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
+        hotkeyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
+        var hotkeyDesc = new Label
+        {
+            Text = "Translate & Replace (AR) / Smart Reader (Other)",
+            Dock = DockStyle.Fill,
+            ForeColor = TextMuted,
+            Font = new Font("Segoe UI", 8.6F),
+            UseMnemonic = false,
+            TextAlign = ContentAlignment.MiddleLeft
+        };
         _quickHotkeyBox = CreateHotkeyBox(_settings.QuickHotkey);
-        _casualHotkeyBox = CreateHotkeyBox(_settings.CasualHotkey);
-        _proHotkeyBox = CreateHotkeyBox(_settings.ProfessionalHotkey);
-        _readerHotkeyBox = CreateHotkeyBox(_settings.ReaderHotkey);
+        _quickHotkeyBox.Dock = DockStyle.Fill;
 
-        hotkeyGrid.Controls.Add(CreateHotkeyCell("Quick Translate", _quickHotkeyBox), 0, 0);
-        hotkeyGrid.Controls.Add(CreateHotkeyCell("Smart Reader (Selection)", _readerHotkeyBox), 1, 0);
-        hotkeyGrid.Controls.Add(CreateHotkeyCell("Direct Casual", _casualHotkeyBox), 0, 1);
-        hotkeyGrid.Controls.Add(CreateHotkeyCell("Direct Professional", _proHotkeyBox), 1, 1);
-        hotkeyContent.Controls.Add(hotkeyGrid);
+        hotkeyRow.Controls.Add(hotkeyDesc, 0, 0);
+        hotkeyRow.Controls.Add(_quickHotkeyBox, 1, 0);
+        hotkeyContent.Controls.Add(hotkeyRow);
         hotkeyCard.Controls.Add(hotkeyContent);
 
         // Card 4: Behavior (2-column compact grid — zero clipping!)
@@ -500,17 +495,10 @@ public sealed class SettingsForm : Form
         _settings.ApiKey = _apiKeyBox.Text.Trim();
         _settings.Model = GetSelectedModelId();
         _settings.TargetLanguage = _langPills.SelectedItem;
-        _settings.DefaultStyle = _modePills.SelectedIndex switch
-        {
-            0 => TranslationStyle.Casual,
-            1 => TranslationStyle.Professional,
-            2 => TranslationStyle.AskPopup,
-            _ => TranslationStyle.Casual
-        };
+        _settings.DefaultStyle = _modePills.SelectedIndex == 1
+            ? TranslationStyle.Professional
+            : TranslationStyle.Casual;
         _settings.QuickHotkey = _quickHotkeyBox.Text.Trim();
-        _settings.CasualHotkey = _casualHotkeyBox.Text.Trim();
-        _settings.ProfessionalHotkey = _proHotkeyBox.Text.Trim();
-        _settings.ReaderHotkey = _readerHotkeyBox.Text.Trim();
         _settings.SmartAutoDirection = _smartAutoToggle.Checked;
         _settings.AutoSelectAllIfNoneSelected = _autoSelectToggle.Checked;
         _settings.RestoreClipboard = _restoreClipboardToggle.Checked;

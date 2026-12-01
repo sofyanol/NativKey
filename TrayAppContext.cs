@@ -111,39 +111,18 @@ public sealed class TrayAppContext : ApplicationContext
     {
         _hotkeyManager.UnregisterAll();
 
-        var errors = new List<string>();
-        if (!_hotkeyManager.TryRegister(_settings.QuickHotkey, () => _ = HandleTranslateAsync(_settings.DefaultStyle, forceReader: false), out var err1) && err1 is not null)
+        if (!_hotkeyManager.TryRegister(_settings.QuickHotkey, () => _ = HandleTranslateAsync(_settings.DefaultStyle), out var err) && err is not null)
         {
-            errors.Add(err1);
-        }
-
-        if (!_hotkeyManager.TryRegister(_settings.CasualHotkey, () => _ = HandleTranslateAsync(TranslationStyle.Casual, forceReader: false), out var err2) && err2 is not null)
-        {
-            errors.Add(err2);
-        }
-
-        if (!_hotkeyManager.TryRegister(_settings.ProfessionalHotkey, () => _ = HandleTranslateAsync(TranslationStyle.Professional, forceReader: false), out var err3) && err3 is not null)
-        {
-            errors.Add(err3);
-        }
-
-        if (!_hotkeyManager.TryRegister(_settings.ReaderHotkey, () => _ = HandleTranslateAsync(TranslationStyle.Casual, forceReader: true), out var err4) && err4 is not null)
-        {
-            errors.Add(err4);
-        }
-
-        if (errors.Count > 0)
-        {
-            AppLogger.Error("Hotkey registration failed: " + string.Join(" | ", errors));
-            _trayIcon.ShowBalloonTip(5000, "Hotkey Warning", string.Join("\n", errors), ToolTipIcon.Warning);
+            AppLogger.Error("Hotkey registration failed: " + err);
+            _trayIcon.ShowBalloonTip(5000, "Hotkey Warning", err, ToolTipIcon.Warning);
         }
         else
         {
-            AppLogger.Info($"Hotkeys registered: Quick={_settings.QuickHotkey}, Casual={_settings.CasualHotkey}, Pro={_settings.ProfessionalHotkey}, Reader={_settings.ReaderHotkey}");
+            AppLogger.Info($"Single smart hotkey registered: {_settings.QuickHotkey}");
         }
     }
 
-    private async Task HandleTranslateAsync(TranslationStyle requestedStyle, bool forceReader)
+    private async Task HandleTranslateAsync(TranslationStyle requestedStyle)
     {
         if (_isTranslating) return;
         _isTranslating = true;
@@ -154,7 +133,7 @@ public sealed class TrayAppContext : ApplicationContext
 
         try
         {
-            AppLogger.Info($"Hotkey triggered. Style={requestedStyle}, ForceReader={forceReader}");
+            AppLogger.Info($"Smart hotkey triggered. Style={requestedStyle}");
 
             if (string.IsNullOrWhiteSpace(_settings.ApiKey))
             {
@@ -187,25 +166,13 @@ public sealed class TrayAppContext : ApplicationContext
                 return;
             }
 
-            var effectiveStyle = requestedStyle;
+            var isNativeArabic = GeminiTranslator.ContainsArabic(capturedText);
+            var effectiveStyle = requestedStyle == TranslationStyle.AskPopup ? TranslationStyle.Casual : requestedStyle;
             var targetLang = GeminiTranslator.ResolveSmartTargetLanguage(capturedText, _settings);
-            // Single-shortcut intelligence: read-only selection -> Smart Reader; editable input -> Replace in-place.
-            var openReader = forceReader || !isEditable;
 
-            if (!forceReader && effectiveStyle == TranslationStyle.AskPopup)
-            {
-                using var popup = new StarPromptPopup(cursorAnchor, capturedText, _settings.TargetLanguage);
-                var decision = await popup.PickAsync();
-                if (decision is null)
-                {
-                    if (previousClipboard is not null) SafeClipboardSetText(previousClipboard);
-                    return;
-                }
-
-                effectiveStyle = decision.Style;
-                targetLang = decision.TargetLanguage;
-                openReader = decision.Action == PromptAction.OpenReader;
-            }
+            // Native language (Arabic) -> translate & replace immediately in-place.
+            // Any other language -> translate to Arabic & open Smart Reader window.
+            var openReader = !isNativeArabic;
 
             if (openReader)
             {

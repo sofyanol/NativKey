@@ -74,16 +74,13 @@ Set your permanent **Default Target Language** in Settings or the System Tray me
 
 ---
 
-## ⌨️ Global Shortcuts
+## ⌨️ Single Smart Shortcut
 
-| Shortcut | Action | Description |
+| Shortcut | Native Language (Arabic) | Any Other Language (English, French, etc.) |
 | :--- | :--- | :--- |
-| **`Ctrl + Alt + T`** | **Quick Translate** | Highlights text & opens the animated Starry Prompt (`Casual` / `Pro` / `Read View` + Language) |
-| **`Ctrl + Alt + C`** | **Direct Casual** | Instantly translates & replaces in natural everyday tone |
-| **`Ctrl + Alt + P`** | **Direct Professional** | Instantly translates & replaces in polished business tone |
-| **`Ctrl + Alt + R`** | **Smart Reader Window** | Opens the adaptive AI reader window for any selected word, paragraph, or full page |
+| **`Ctrl + Alt + T`** | **Translates & Replaces In-Place** into your target language | **Translates to Arabic & Opens Smart Reader** |
 
-> Every shortcut is customizable inside **Settings** by clicking the box and pressing your preferred key combo.
+> Customizable inside **Settings** by clicking the shortcut box and pressing your preferred key combo.
 
 ---
 
