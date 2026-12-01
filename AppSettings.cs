@@ -1,0 +1,96 @@
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace QuickTranslateAI;
+
+public enum TranslationStyle
+{
+    Casual,
+    Professional,
+    AskPopup
+}
+
+public sealed class AppSettings
+{
+    private const string StartupRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string StartupValueName = "QuickTranslateAI";
+
+    public string ApiKey { get; set; } = string.Empty;
+    public string Model { get; set; } = "gemini-3-flash-preview";
+    public TranslationStyle DefaultStyle { get; set; } = TranslationStyle.AskPopup;
+
+    public string QuickHotkey { get; set; } = "Ctrl+Alt+T";
+    public string CasualHotkey { get; set; } = "Ctrl+Alt+C";
+    public string ProfessionalHotkey { get; set; } = "Ctrl+Alt+P";
+
+    public bool AutoSelectAllIfNoneSelected { get; set; } = true;
+    public bool RestoreClipboard { get; set; } = true;
+    public bool RunAtStartup { get; set; } = false;
+    public bool ShowSuccessNotification { get; set; } = false;
+
+    private static string SettingsDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QuickTranslateAI");
+
+    private static string SettingsFilePath => Path.Combine(SettingsDirectory, "settings.json");
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true
+    };
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(SettingsFilePath))
+            {
+                var json = File.ReadAllText(SettingsFilePath);
+                var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+                if (loaded is not null)
+                {
+                    return loaded;
+                }
+            }
+        }
+        catch
+        {
+            // Fall back to defaults if settings file is corrupted.
+        }
+
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(SettingsDirectory);
+        var json = JsonSerializer.Serialize(this, JsonOptions);
+        File.WriteAllText(SettingsFilePath, json);
+        ApplyStartupSetting();
+    }
+
+    public void ApplyStartupSetting()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(StartupRegistryPath, writable: true);
+            if (key is null) return;
+
+            if (RunAtStartup)
+            {
+                var exePath = Environment.ProcessPath;
+                if (!string.IsNullOrWhiteSpace(exePath))
+                {
+                    key.SetValue(StartupValueName, $"\"{exePath}\"");
+                }
+            }
+            else
+            {
+                key.DeleteValue(StartupValueName, throwOnMissingValue: false);
+            }
+        }
+        catch
+        {
+            // Ignore registry permission errors if any.
+        }
+    }
+}
