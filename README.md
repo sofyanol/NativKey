@@ -63,7 +63,7 @@ flowchart LR
 
 ## Quick Start
 
-1. Download **`QuickTranslateAI-v1.1.0.zip`** from the [Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest) and extract it.
+1. Download **`QuickTranslateAI-v1.2.0.zip`** from the [Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest) and extract it.
 2. Run **`QuickTranslateAI.exe`** (requires [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
 3. Click the **Google AI Studio** link in Settings to create a free API key with your personal Google account.
 4. Paste your key, click **Test Connection**, and hit **Save Settings**.

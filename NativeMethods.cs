@@ -16,8 +16,13 @@ internal static class NativeMethods
     public const uint MOD_WIN = 0x0008;
     public const uint MOD_NOREPEAT = 0x4000;
 
+    public const int WS_EX_LAYERED = 0x00080000;
     public const int WS_EX_NOACTIVATE = 0x08000000;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
+
+    public const int ULW_ALPHA = 0x00000002;
+    public const byte AC_SRC_OVER = 0x00;
+    public const byte AC_SRC_ALPHA = 0x01;
 
     private const uint INPUT_KEYBOARD = 1;
     private const uint KEYEVENTF_KEYUP = 0x0002;
@@ -45,16 +50,53 @@ internal static class NativeMethods
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    public struct POINT
+    {
+        public int x;
+        public int y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SIZE
+    {
+        public int cx;
+        public int cy;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public struct BLENDFUNCTION
+    {
+        public byte BlendOp;
+        public byte BlendFlags;
+        public byte SourceConstantAlpha;
+        public byte AlphaFormat;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct INPUT
     {
         public uint type;
         public INPUTUNION u;
     }
 
+    // Must include MOUSEINPUT so sizeof(INPUT) == 40 bytes on x64 Windows (required by SendInput).
     [StructLayout(LayoutKind.Explicit)]
     private struct INPUTUNION
     {
+        [FieldOffset(0)] public MOUSEINPUT mi;
         [FieldOffset(0)] public KEYBDINPUT ki;
+        [FieldOffset(0)] public HARDWAREINPUT hi;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public nuint dwExtraInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -65,6 +107,14 @@ internal static class NativeMethods
         public uint dwFlags;
         public uint time;
         public nuint dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HARDWAREINPUT
+    {
+        public uint uMsg;
+        public ushort wParamL;
+        public ushort wParamH;
     }
 
     [DllImport("user32.dll", SetLastError = true)]
@@ -94,7 +144,37 @@ internal static class NativeMethods
     [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
     public static extern nint GetModuleHandle(string? lpModuleName);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool UpdateLayeredWindow(
+        nint hwnd,
+        nint hdcDst,
+        ref POINT pptDst,
+        ref SIZE psize,
+        nint hdcSrc,
+        ref POINT pptSrc,
+        int crKey,
+        ref BLENDFUNCTION pblend,
+        int dwFlags);
+
     [DllImport("user32.dll")]
+    public static extern nint GetDC(nint hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern int ReleaseDC(nint hWnd, nint hDC);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint CreateCompatibleDC(nint hdc);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteDC(nint hdc);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint SelectObject(nint hdc, nint hgdiobj);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteObject(nint hObject);
+
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
     [DllImport("user32.dll")]
@@ -153,7 +233,7 @@ internal static class NativeMethods
 
             if (!anyDown)
             {
-                await Task.Delay(15);
+                await Task.Delay(20);
                 return;
             }
 
@@ -161,7 +241,7 @@ internal static class NativeMethods
         }
     }
 
-    public static async Task SendCtrlKeyAsync(char key)
+    public static async Task<bool> SendCtrlKeyAsync(char key)
     {
         var vk = char.ToUpperInvariant(key) switch
         {
@@ -171,12 +251,13 @@ internal static class NativeMethods
             _ => (ushort)char.ToUpperInvariant(key)
         };
 
+        var cbSize = Marshal.SizeOf<INPUT>();
         INPUT[] down =
         [
             CreateKeyInput(VK_CONTROL, keyUp: false),
             CreateKeyInput(vk, keyUp: false)
         ];
-        SendInput((uint)down.Length, down, Marshal.SizeOf<INPUT>());
+        var sentDown = SendInput((uint)down.Length, down, cbSize);
 
         await Task.Delay(25);
 
@@ -185,7 +266,16 @@ internal static class NativeMethods
             CreateKeyInput(vk, keyUp: true),
             CreateKeyInput(VK_CONTROL, keyUp: true)
         ];
-        SendInput((uint)up.Length, up, Marshal.SizeOf<INPUT>());
+        var sentUp = SendInput((uint)up.Length, up, cbSize);
+
+        if (sentDown == 0 || sentUp == 0)
+        {
+            var err = Marshal.GetLastWin32Error();
+            AppLogger.Error($"SendInput failed for Ctrl+{key}: sentDown={sentDown}, sentUp={sentUp}, cbSize={cbSize}, win32Err={err}");
+            return false;
+        }
+
+        return true;
     }
 
     private static INPUT CreateKeyInput(ushort vk, bool keyUp)
@@ -231,7 +321,7 @@ internal static class NativeMethods
                 var key = (Keys)info.vkCode;
                 if (_onKeyDown(key))
                 {
-                    return 1; // Swallow handled shortcut key so it isn't typed into target field.
+                    return 1;
                 }
             }
 

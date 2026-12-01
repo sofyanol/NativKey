@@ -1,20 +1,25 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 
 namespace QuickTranslateAI;
 
 public sealed class StarPromptPopup : Form
 {
-    private static readonly Color CardBg = Color.FromArgb(26, 27, 32);
-    private static readonly Color ChipBg = Color.FromArgb(35, 37, 44);
-    private static readonly Color BorderColor = Color.FromArgb(54, 57, 68);
+    private const int ShadowPad = 14;
+    private const int CardWidth = 356;
+    private const int CardHeight = 136;
+
+    private static readonly Color CardBg = Color.FromArgb(248, 25, 26, 32);
+    private static readonly Color ChipBg = Color.FromArgb(255, 35, 37, 45);
+    private static readonly Color BorderColor = Color.FromArgb(210, 62, 66, 80);
     private static readonly Color TextPrimary = Color.FromArgb(243, 244, 248);
     private static readonly Color TextMuted = Color.FromArgb(156, 163, 175);
     private static readonly Color StarPrimary = Color.FromArgb(236, 148, 118);
     private static readonly Color StarSecondary = Color.FromArgb(165, 180, 252);
     private static readonly Color CasualBg = Color.FromArgb(224, 122, 95);
-    private static readonly Color CasualHover = Color.FromArgb(237, 138, 110);
-    private static readonly Color ProBg = Color.FromArgb(39, 42, 51);
-    private static readonly Color ProHover = Color.FromArgb(52, 57, 69);
+    private static readonly Color CasualHover = Color.FromArgb(238, 140, 112);
+    private static readonly Color ProBg = Color.FromArgb(40, 43, 53);
+    private static readonly Color ProHover = Color.FromArgb(55, 60, 74);
 
     private readonly TaskCompletionSource<TranslationStyle?> _tcs = new();
     private readonly string _previewText;
@@ -22,12 +27,16 @@ public sealed class StarPromptPopup : Form
     private readonly System.Windows.Forms.Timer _animTimer;
     private NativeMethods.PopupKeyInterceptor? _keyHook;
 
-    private readonly Rectangle _closeRect = new(310, 12, 24, 24);
-    private readonly Rectangle _casualRect = new(16, 86, 150, 34);
-    private readonly Rectangle _proRect = new(176, 86, 154, 34);
+    // Coordinates relative to full layered bitmap (with ShadowPad offset)
+    private readonly Rectangle _closeRect = new(ShadowPad + 318, ShadowPad + 12, 24, 24);
+    private readonly Rectangle _casualRect = new(ShadowPad + 16, ShadowPad + 86, 156, 36);
+    private readonly Rectangle _proRect = new(ShadowPad + 182, ShadowPad + 86, 158, 36);
 
+    private readonly int _targetX;
     private readonly int _targetY;
     private float _starPhase;
+    private float _currentScale = 0.90f;
+    private byte _currentAlpha;
     private int _hoverTarget; // 0=none, 1=casual, 2=pro, 3=close
     private bool _closing;
     private bool _completed;
@@ -41,23 +50,22 @@ public sealed class StarPromptPopup : Form
             .Replace("\r", " ")
             .Replace("\n", " ")
             .Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        _previewText = singleLine.Length > 48 ? singleLine[..48] + "..." : singleLine;
+        _previewText = singleLine.Length > 46 ? singleLine[..46] + "..." : singleLine;
         _charLabel = $"{selectedText.Length} chars";
+
+        var totalW = CardWidth + ShadowPad * 2;
+        var totalH = CardHeight + ShadowPad * 2;
 
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
         TopMost = true;
-        DoubleBuffered = true;
-        BackColor = CardBg;
-        Size = new Size(346, 134);
-        Opacity = 0;
+        Size = new Size(totalW, totalH);
 
         var screen = Screen.FromPoint(cursorPos).WorkingArea;
-        var x = Math.Clamp(cursorPos.X - Width / 2, screen.Left + 14, screen.Right - Width - 14);
-        var y = Math.Clamp(cursorPos.Y + 18, screen.Top + 14, screen.Bottom - Height - 14);
-        _targetY = y;
-        Location = new Point(x, y + 12);
+        _targetX = Math.Clamp(cursorPos.X - totalW / 2, screen.Left + 8, screen.Right - totalW - 8);
+        _targetY = Math.Clamp(cursorPos.Y + 8, screen.Top + 8, screen.Bottom - totalH - 8);
+        Location = new Point(_targetX, _targetY + 18);
 
         _animStart = DateTime.UtcNow;
         _animTimer = new System.Windows.Forms.Timer { Interval = 15 };
@@ -70,12 +78,10 @@ public sealed class StarPromptPopup : Form
             {
                 _hoverTarget = 0;
                 Cursor = Cursors.Default;
-                Invalidate();
+                RenderLayered();
             }
         };
         MouseUp += OnCanvasMouseUp;
-        SizeChanged += (_, _) => UpdateRoundedRegion();
-        Paint += OnCanvasPaint;
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -85,50 +91,40 @@ public sealed class StarPromptPopup : Form
         get
         {
             var cp = base.CreateParams;
-            cp.ExStyle |= NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
+            cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
             return cp;
         }
     }
 
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        NativeMethods.EnableRoundedCorners(Handle);
-        UpdateRoundedRegion();
-    }
-
-    private void UpdateRoundedRegion()
-    {
-        if (Width <= 0 || Height <= 0) return;
-        using var path = VectorIcons.CreateRoundedRect(new RectangleF(0, 0, Width, Height), 18);
-        Region = new Region(path);
-    }
-
     private void OnAnimTick(object? sender, EventArgs e)
     {
-        _starPhase += 0.11f;
+        _starPhase += 0.12f;
         var elapsed = (DateTime.UtcNow - _animStart).TotalMilliseconds;
 
         if (_animState == AnimState.Entering)
         {
-            var t = Math.Clamp((float)(elapsed / 190.0), 0f, 1f);
-            var ease = 1f - MathF.Pow(1f - t, 3f); // EaseOutCubic
-            Opacity = ease * 0.98;
-            Top = _targetY + (int)MathF.Round((1f - ease) * 12f);
+            var t = Math.Clamp((float)(elapsed / 240.0), 0f, 1f);
+            var ease = 1f - MathF.Pow(1f - t, 3f);
+            var back = 1f + 1.3f * MathF.Pow(t - 1f, 3f) + 0.3f * MathF.Pow(t - 1f, 2f);
+            _currentScale = 0.90f + 0.10f * back;
+            _currentAlpha = (byte)Math.Clamp((int)(ease * 255f), 0, 255);
+            Location = new Point(_targetX, _targetY + (int)MathF.Round((1f - ease) * 18f));
 
             if (t >= 1f)
             {
                 _animState = AnimState.Idle;
-                Opacity = 0.98;
-                Top = _targetY;
+                _currentScale = 1f;
+                _currentAlpha = 255;
+                Location = new Point(_targetX, _targetY);
             }
         }
         else if (_animState == AnimState.Exiting)
         {
-            var t = Math.Clamp((float)(elapsed / 140.0), 0f, 1f);
-            var ease = t * t * t; // EaseInCubic
-            Opacity = (1f - ease) * 0.98;
-            Top = _targetY + (int)MathF.Round(ease * 8f);
+            var t = Math.Clamp((float)(elapsed / 170.0), 0f, 1f);
+            var ease = t * t * t;
+            _currentScale = 1f - 0.06f * ease;
+            _currentAlpha = (byte)Math.Clamp((int)((1f - ease) * 255f), 0, 255);
+            Location = new Point(_targetX, _targetY + (int)MathF.Round(ease * 10f));
 
             if (t >= 1f)
             {
@@ -138,7 +134,7 @@ public sealed class StarPromptPopup : Form
             }
         }
 
-        Invalidate();
+        RenderLayered();
     }
 
     private void OnCanvasMouseMove(object? sender, MouseEventArgs e)
@@ -152,7 +148,7 @@ public sealed class StarPromptPopup : Form
         {
             _hoverTarget = next;
             Cursor = next == 0 ? Cursors.Default : Cursors.Hand;
-            Invalidate();
+            RenderLayered();
         }
     }
 
@@ -174,46 +170,47 @@ public sealed class StarPromptPopup : Form
         }
     }
 
-    private void OnCanvasPaint(object? sender, PaintEventArgs e)
+    private void RenderLayered()
     {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        if (!IsHandleCreated) return;
 
-        // Outer glass highlight + border
-        using var borderPath = VectorIcons.CreateRoundedRect(new RectangleF(0.5f, 0.5f, Width - 2f, Height - 2f), 17.5f);
-        using var borderPen = new Pen(BorderColor, 1.2f);
-        g.DrawPath(borderPen, borderPath);
+        using var bmp = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
+        using var g = Graphics.FromImage(bmp);
 
-        using var sheenPen = new Pen(Color.FromArgb(20, 255, 255, 255), 1f);
-        g.DrawLine(sheenPen, 20, 1.5f, Width - 20, 1.5f);
+        var cx = Width / 2f;
+        var cy = Height / 2f;
+        g.TranslateTransform(cx, cy);
+        g.ScaleTransform(_currentScale, _currentScale);
+        g.TranslateTransform(-cx, -cy);
+
+        var cardRect = new RectangleF(ShadowPad, ShadowPad, CardWidth, CardHeight);
+        LayeredRenderer.DrawSoftShadowAndSurface(g, cardRect, 18f, CardBg, BorderColor, 1.25f);
 
         // Twinkling 4-point star cluster + Title
-        VectorIcons.DrawTwinklingStarCluster(g, 15, 13, _starPhase, StarPrimary, StarSecondary);
+        VectorIcons.DrawTwinklingStarCluster(g, cardRect.X + 16, cardRect.Y + 13, _starPhase, StarPrimary, StarSecondary);
 
         using var titleFont = new Font("Segoe UI", 9.8F, FontStyle.Bold);
-        TextRenderer.DrawText(
+        LayeredRenderer.DrawTextAlphaSafe(
             g,
             "Translate selected text?",
             titleFont,
-            new Rectangle(40, 12, 260, 24),
             TextPrimary,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            new RectangleF(cardRect.X + 41, cardRect.Y + 11, 260, 26));
 
         // Close button
         if (_hoverTarget == 3)
         {
             using var closeBg = VectorIcons.CreateRoundedRect(_closeRect, 6);
-            using var closeBrush = new SolidBrush(Color.FromArgb(50, 54, 64));
+            using var closeBrush = new SolidBrush(Color.FromArgb(52, 56, 68));
             g.FillPath(closeBrush, closeBg);
         }
         VectorIcons.DrawCloseCross(g, _closeRect.X + 12f, _closeRect.Y + 12f, 4.2f, _hoverTarget == 3 ? TextPrimary : TextMuted);
 
-        // Selected text preview chip (read-only)
-        var chipRect = new RectangleF(16, 44, Width - 32, 32);
+        // Read-only selected text preview chip
+        var chipRect = new RectangleF(cardRect.X + 16, cardRect.Y + 44, CardWidth - 32, 32);
         using (var chipPath = VectorIcons.CreateRoundedRect(chipRect, 9))
         using (var chipBrush = new SolidBrush(ChipBg))
-        using (var chipPen = new Pen(Color.FromArgb(46, 49, 58), 1f))
+        using (var chipPen = new Pen(Color.FromArgb(48, 52, 64), 1f))
         {
             g.FillPath(chipBrush, chipPath);
             g.DrawPath(chipPen, chipPath);
@@ -222,31 +219,33 @@ public sealed class StarPromptPopup : Form
         using var chipFont = new Font("Segoe UI", 9F);
         using var countFont = new Font("Segoe UI", 7.8F);
 
-        var countRect = new Rectangle(Width - 78, 44, 54, 32);
-        TextRenderer.DrawText(g, _charLabel, countFont, countRect, TextMuted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        LayeredRenderer.DrawTextAlphaSafe(
+            g,
+            _charLabel,
+            countFont,
+            TextMuted,
+            new RectangleF(chipRect.Right - 64, chipRect.Y, 56, chipRect.Height),
+            StringAlignment.Far);
 
-        var quoteRect = new Rectangle(26, 44, Width - 108, 32);
-        TextRenderer.DrawText(
+        LayeredRenderer.DrawTextAlphaSafe(
             g,
             $"\"{_previewText}\"",
             chipFont,
-            quoteRect,
-            Color.FromArgb(215, 220, 230),
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            Color.FromArgb(215, 220, 232),
+            new RectangleF(chipRect.X + 10, chipRect.Y, chipRect.Width - 78, chipRect.Height));
 
-        // Casual Button
+        // Casual & Professional action pills
         DrawActionButton(
             g,
             _casualRect,
             "Casual",
             "1",
             _hoverTarget == 1 ? CasualHover : CasualBg,
-            Color.FromArgb(22, 22, 26),
-            Color.FromArgb(35, 0, 0, 0),
-            Color.FromArgb(28, 28, 32),
-            drawStar: true);
+            Color.FromArgb(20, 21, 25),
+            Color.FromArgb(40, 0, 0, 0),
+            Color.FromArgb(24, 24, 28),
+            starColor: Color.FromArgb(20, 21, 25));
 
-        // Professional Button
         DrawActionButton(
             g,
             _proRect,
@@ -254,13 +253,15 @@ public sealed class StarPromptPopup : Form
             "2",
             _hoverTarget == 2 ? ProHover : ProBg,
             TextPrimary,
-            Color.FromArgb(62, 66, 78),
+            Color.FromArgb(62, 66, 80),
             TextMuted,
-            drawStar: false,
-            borderColor: Color.FromArgb(62, 66, 78));
+            starColor: StarSecondary,
+            borderColor: Color.FromArgb(64, 68, 82));
+
+        LayeredRenderer.ApplyBitmap(this, bmp, _currentAlpha);
     }
 
-    private void DrawActionButton(
+    private static void DrawActionButton(
         Graphics g,
         Rectangle rect,
         string label,
@@ -269,7 +270,7 @@ public sealed class StarPromptPopup : Form
         Color textColor,
         Color badgeBg,
         Color badgeText,
-        bool drawStar,
+        Color starColor,
         Color? borderColor = null)
     {
         using var path = VectorIcons.CreateRoundedRect(rect, 10);
@@ -282,37 +283,29 @@ public sealed class StarPromptPopup : Form
             g.DrawPath(pen, path);
         }
 
-        if (drawStar)
-        {
-            VectorIcons.DrawFourPointStar(g, rect.X + 20f, rect.Y + rect.Height / 2f, 5.2f, textColor);
-        }
-        else
-        {
-            VectorIcons.DrawFourPointStar(g, rect.X + 20f, rect.Y + rect.Height / 2f, 4.5f, StarSecondary);
-        }
+        VectorIcons.DrawFourPointStar(g, rect.X + 20f, rect.Y + rect.Height / 2f, 5f, starColor);
 
         using var btnFont = new Font("Segoe UI", 9.2F, FontStyle.Bold);
-        TextRenderer.DrawText(
+        LayeredRenderer.DrawTextAlphaSafe(
             g,
             label,
             btnFont,
-            new Rectangle(rect.X + 30, rect.Y, rect.Width - 62, rect.Height),
             textColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            new RectangleF(rect.X + 31, rect.Y, rect.Width - 62, rect.Height));
 
-        var badgeRect = new RectangleF(rect.Right - 28, rect.Y + 8, 19, 18);
+        var badgeRect = new RectangleF(rect.Right - 27, rect.Y + 9, 19, 18);
         using var badgePath = VectorIcons.CreateRoundedRect(badgeRect, 5);
         using var badgeBrush = new SolidBrush(badgeBg);
         g.FillPath(badgeBrush, badgePath);
 
         using var keyFont = new Font("Segoe UI", 7.8F, FontStyle.Bold);
-        TextRenderer.DrawText(
+        LayeredRenderer.DrawTextAlphaSafe(
             g,
             keyHint,
             keyFont,
-            Rectangle.Round(badgeRect),
             badgeText,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            badgeRect,
+            StringAlignment.Center);
     }
 
     public Task<TranslationStyle?> PickAsync()
@@ -341,6 +334,7 @@ public sealed class StarPromptPopup : Form
         });
 
         Show();
+        RenderLayered();
         _animTimer.Start();
         return _tcs.Task;
     }

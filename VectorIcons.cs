@@ -75,7 +75,8 @@ internal static class VectorIcons
         using var markPen = new Pen(color, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         var cx = x + size / 2f;
         g.DrawLine(markPen, cx, y + size * 0.27f, cx, y + size * 0.56f);
-        g.FillEllipse(new SolidBrush(color), cx - 1f, y + size * 0.70f, 2f, 2f);
+        using var dotBrush = new SolidBrush(color);
+        g.FillEllipse(dotBrush, cx - 1f, y + size * 0.70f, 2f, 2f);
     }
 
     public static void DrawCloseCross(Graphics g, float cx, float cy, float radius, Color color)

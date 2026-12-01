@@ -140,9 +140,16 @@ public sealed class TrayAppContext : ApplicationContext
                 previousClipboard = SafeClipboardGetText();
             }
 
-            await NativeMethods.WaitForModifiersReleaseAsync();
+            await NativeMethods.WaitForModifiersReleaseAsync(1200);
 
-            var capturedText = await CaptureActiveTextAsync();
+            var (capturedText, accessDenied) = await CaptureActiveTextAsync();
+            if (accessDenied)
+            {
+                _statusPill.ShowStatus("Target app is elevated (Run QuickTranslate as Admin)", StatusPillKind.Error, cursorAnchor, 2800);
+                if (previousClipboard is not null) SafeClipboardSetText(previousClipboard);
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(capturedText))
             {
                 AppLogger.Info("No text captured from active window.");
@@ -215,27 +222,37 @@ public sealed class TrayAppContext : ApplicationContext
         }
     }
 
-    private async Task<string?> CaptureActiveTextAsync()
+    private async Task<(string? Text, bool AccessDenied)> CaptureActiveTextAsync()
     {
-        SafeClipboardClear();
         var seqBefore = NativeMethods.GetClipboardSequenceNumber();
-        await NativeMethods.SendCtrlKeyAsync('C');
+        if (!await NativeMethods.SendCtrlKeyAsync('C'))
+        {
+            return (null, true);
+        }
 
-        var copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 250);
+        var copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 320);
         var text = copied && SafeClipboardContainsText() ? SafeClipboardGetText() : null;
+        AppLogger.Info($"Capture step1 (Ctrl+C): copied={copied}, len={text?.Length ?? 0}");
 
         if (string.IsNullOrWhiteSpace(text) && _settings.AutoSelectAllIfNoneSelected)
         {
-            await NativeMethods.SendCtrlKeyAsync('A');
-            await Task.Delay(55);
+            if (!await NativeMethods.SendCtrlKeyAsync('A'))
+            {
+                return (null, true);
+            }
+            await Task.Delay(70);
 
             seqBefore = NativeMethods.GetClipboardSequenceNumber();
-            await NativeMethods.SendCtrlKeyAsync('C');
-            copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 280);
+            if (!await NativeMethods.SendCtrlKeyAsync('C'))
+            {
+                return (null, true);
+            }
+            copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 350);
             text = copied && SafeClipboardContainsText() ? SafeClipboardGetText() : null;
+            AppLogger.Info($"Capture step2 (Ctrl+A + Ctrl+C): copied={copied}, len={text?.Length ?? 0}");
         }
 
-        return string.IsNullOrWhiteSpace(text) ? null : text;
+        return (string.IsNullOrWhiteSpace(text) ? null : text, false);
     }
 
     private static async Task<bool> WaitForClipboardChangeAsync(uint sequenceBefore, int timeoutMs)
@@ -251,12 +268,6 @@ public sealed class TrayAppContext : ApplicationContext
         }
 
         return NativeMethods.GetClipboardSequenceNumber() != sequenceBefore;
-    }
-
-    private static void SafeClipboardClear()
-    {
-        try { Clipboard.Clear(); }
-        catch { /* Ignore transient clipboard lock. */ }
     }
 
     private static bool SafeClipboardContainsText()
