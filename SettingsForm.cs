@@ -5,18 +5,21 @@ namespace QuickTranslateAI;
 
 public sealed class SettingsForm : Form
 {
-    private static readonly Color BgDark = Color.FromArgb(22, 23, 27);
-    private static readonly Color HeaderBg = Color.FromArgb(26, 27, 32);
-    private static readonly Color CardBg = Color.FromArgb(31, 33, 39);
-    private static readonly Color CardBorder = Color.FromArgb(48, 51, 60);
-    private static readonly Color InputBg = Color.FromArgb(40, 42, 50);
+    private static readonly Color BgDark = Color.FromArgb(20, 21, 25);
+    private static readonly Color HeaderBg = Color.FromArgb(25, 26, 31);
+    private static readonly Color CardBg = Color.FromArgb(30, 32, 38);
+    private static readonly Color CardBorder = Color.FromArgb(48, 51, 61);
+    private static readonly Color InputBg = Color.FromArgb(39, 42, 50);
     private static readonly Color CoralAccent = Color.FromArgb(224, 122, 95);
-    private static readonly Color CoralHover = Color.FromArgb(236, 138, 111);
+    private static readonly Color CoralHover = Color.FromArgb(237, 138, 110);
+    private static readonly Color StarPrimary = Color.FromArgb(236, 148, 118);
+    private static readonly Color StarSecondary = Color.FromArgb(165, 180, 252);
     private static readonly Color TextPrimary = Color.FromArgb(241, 243, 247);
     private static readonly Color TextMuted = Color.FromArgb(156, 163, 175);
 
     private readonly AppSettings _settings;
     private readonly GeminiTranslator _translator = new();
+    private readonly System.Windows.Forms.Timer _fadeTimer;
 
     private readonly TextBox _apiKeyBox;
     private readonly ComboBox _modelCombo;
@@ -36,32 +39,50 @@ public sealed class SettingsForm : Form
         _settings = settings;
 
         Text = "QuickTranslate AI — Settings";
-        ClientSize = new Size(560, 672);
+        ClientSize = new Size(576, 686);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
+        DoubleBuffered = true;
         Font = new Font("Segoe UI", 9.5F);
         BackColor = BgDark;
         ForeColor = TextPrimary;
+        Opacity = 0;
 
-        // Header
+        _fadeTimer = new System.Windows.Forms.Timer { Interval = 15 };
+        _fadeTimer.Tick += (_, _) =>
+        {
+            if (Opacity < 1.0)
+            {
+                Opacity = Math.Min(1.0, Opacity + 0.14);
+            }
+            else
+            {
+                _fadeTimer.Stop();
+            }
+        };
+        Shown += (_, _) => _fadeTimer.Start();
+
+        // Header with vector star cluster
         var header = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 64,
+            Height = 68,
             BackColor = HeaderBg,
-            Padding = new Padding(22, 12, 22, 10)
+            Padding = new Padding(56, 14, 22, 10)
         };
         header.Paint += (_, e) =>
         {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            VectorIcons.DrawTwinklingStarCluster(e.Graphics, 22, 18, 0.3f, StarPrimary, StarSecondary);
             using var pen = new Pen(CardBorder, 1);
             e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
         };
 
         var titleLbl = new Label
         {
-            Text = "✦  QuickTranslate AI",
+            Text = "QuickTranslate AI",
             Font = new Font("Segoe UI", 12.5F, FontStyle.Bold),
             ForeColor = TextPrimary,
             Dock = DockStyle.Top,
@@ -69,7 +90,7 @@ public sealed class SettingsForm : Form
         };
         var subTitleLbl = new Label
         {
-            Text = "Instant background AI translation anywhere on Windows",
+            Text = "Instant natural English translation powered by Google Gemini",
             Font = new Font("Segoe UI", 8.5F),
             ForeColor = TextMuted,
             Dock = DockStyle.Fill
@@ -77,7 +98,6 @@ public sealed class SettingsForm : Form
         header.Controls.Add(subTitleLbl);
         header.Controls.Add(titleLbl);
 
-        // Main layout container (zero scrollbars)
         var mainLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -87,20 +107,20 @@ public sealed class SettingsForm : Form
             BackColor = BgDark
         };
         mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 134));
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 122));
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 156));
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 136));
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 126));
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 158));
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        // Card 1: Google AI Key
-        var apiCard = CreateCard();
+        // Card 1: Google AI
+        var apiCard = CreateRoundedCard();
         var apiContent = CreateCardStack();
         apiContent.Controls.Add(CreateSectionLabel("GOOGLE AI ACCOUNT"));
 
         var apiLink = new LinkLabel
         {
             Text = "Get a free API key with your personal Google account →",
-            LinkColor = Color.FromArgb(147, 165, 255),
+            LinkColor = StarSecondary,
             ActiveLinkColor = Color.White,
             AutoSize = true,
             Margin = new Padding(0, 0, 0, 8)
@@ -119,13 +139,13 @@ public sealed class SettingsForm : Form
             Margin = new Padding(0, 0, 0, 6)
         };
         apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
-        apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 124));
+        apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 66));
+        apiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128));
 
         _apiKeyBox = CreateStyledTextBox(_settings.ApiKey);
         _apiKeyBox.UseSystemPasswordChar = true;
 
-        var showKeyBtn = CreateSecondaryButton("Show");
+        var showKeyBtn = CreateRoundedButton("Show", InputBg, Color.FromArgb(52, 56, 68), TextPrimary);
         showKeyBtn.Margin = new Padding(6, 0, 6, 0);
         showKeyBtn.Click += (_, _) =>
         {
@@ -133,7 +153,7 @@ public sealed class SettingsForm : Form
             showKeyBtn.Text = _apiKeyBox.UseSystemPasswordChar ? "Show" : "Hide";
         };
 
-        _testButton = CreateSecondaryButton("Test Connection");
+        _testButton = CreateRoundedButton("Test Connection", InputBg, Color.FromArgb(52, 56, 68), TextPrimary);
         _testButton.Click += async (_, _) => await RunConnectionTestAsync();
 
         apiRow.Controls.Add(_apiKeyBox, 0, 0);
@@ -152,7 +172,7 @@ public sealed class SettingsForm : Form
         apiCard.Controls.Add(apiContent);
 
         // Card 2: Model & Style
-        var modelCard = CreateCard();
+        var modelCard = CreateRoundedCard();
         var modelContent = CreateCardStack();
         modelContent.Controls.Add(CreateSectionLabel("MODEL & TRANSLATION STYLE"));
 
@@ -174,7 +194,7 @@ public sealed class SettingsForm : Form
         _defaultStyleCombo = CreateStyledComboBox();
         _defaultStyleCombo.Items.AddRange(
         [
-            "AI Command Bar (Choose Casual or Pro)",
+            "Starry Prompt (Confirm & Choose Casual / Pro)",
             "Always Casual (Natural Everyday)",
             "Always Professional (Business & Email)"
         ]);
@@ -194,7 +214,7 @@ public sealed class SettingsForm : Form
         modelCard.Controls.Add(modelContent);
 
         // Card 3: Global Hotkeys
-        var hotkeyCard = CreateCard();
+        var hotkeyCard = CreateRoundedCard();
         var hotkeyContent = CreateCardStack();
         hotkeyContent.Controls.Add(CreateSectionLabel("GLOBAL HOTKEYS  (CLICK BOX & PRESS KEYS)"));
 
@@ -213,7 +233,7 @@ public sealed class SettingsForm : Form
         hotkeyCard.Controls.Add(hotkeyContent);
 
         // Card 4: Behavior
-        var optionsCard = CreateCard();
+        var optionsCard = CreateRoundedCard();
         optionsCard.Margin = new Padding(0);
         var optionsContent = CreateCardStack();
         optionsContent.Controls.Add(CreateSectionLabel("BEHAVIOR"));
@@ -238,9 +258,9 @@ public sealed class SettingsForm : Form
         var footer = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 58,
+            Height = 60,
             BackColor = HeaderBg,
-            Padding = new Padding(20, 11, 20, 11)
+            Padding = new Padding(20, 12, 20, 12)
         };
         footer.Paint += (_, e) =>
         {
@@ -248,20 +268,10 @@ public sealed class SettingsForm : Form
             e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0);
         };
 
-        var saveBtn = new Button
-        {
-            Text = "Save Settings",
-            Width = 128,
-            Height = 36,
-            Dock = DockStyle.Right,
-            BackColor = CoralAccent,
-            ForeColor = Color.FromArgb(20, 20, 24),
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        saveBtn.FlatAppearance.BorderSize = 0;
-        saveBtn.FlatAppearance.MouseOverBackColor = CoralHover;
+        var saveBtn = CreateRoundedButton("Save Settings", CoralAccent, CoralHover, Color.FromArgb(20, 20, 24));
+        saveBtn.Dock = DockStyle.Right;
+        saveBtn.Width = 132;
+        saveBtn.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         saveBtn.Click += (_, _) =>
         {
             SaveToSettings();
@@ -269,18 +279,9 @@ public sealed class SettingsForm : Form
             Close();
         };
 
-        var cancelBtn = new Button
-        {
-            Text = "Cancel",
-            Width = 90,
-            Height = 36,
-            Dock = DockStyle.Left,
-            BackColor = InputBg,
-            ForeColor = TextPrimary,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand
-        };
-        cancelBtn.FlatAppearance.BorderSize = 0;
+        var cancelBtn = CreateRoundedButton("Cancel", InputBg, Color.FromArgb(52, 56, 68), TextPrimary);
+        cancelBtn.Dock = DockStyle.Left;
+        cancelBtn.Width = 92;
         cancelBtn.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
@@ -302,20 +303,29 @@ public sealed class SettingsForm : Form
         NativeMethods.EnableRoundedCorners(Handle);
     }
 
-    private static Panel CreateCard()
+    private static Panel CreateRoundedCard()
     {
         var card = new Panel
         {
             Dock = DockStyle.Fill,
             BackColor = CardBg,
-            Padding = new Padding(14, 11, 14, 10),
+            Padding = new Padding(15, 11, 15, 10),
             Margin = new Padding(0, 0, 0, 10)
+        };
+        card.SizeChanged += (_, _) =>
+        {
+            if (card.Width > 0 && card.Height > 0)
+            {
+                using var regionPath = VectorIcons.CreateRoundedRect(new RectangleF(0, 0, card.Width, card.Height), 12);
+                card.Region = new Region(regionPath);
+            }
         };
         card.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var pen = new Pen(CardBorder, 1);
-            e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+            using var path = VectorIcons.CreateRoundedRect(new RectangleF(0.5f, 0.5f, card.Width - 2f, card.Height - 2f), 11.5f);
+            using var pen = new Pen(CardBorder, 1f);
+            e.Graphics.DrawPath(pen, path);
         };
         return card;
     }
@@ -332,7 +342,7 @@ public sealed class SettingsForm : Form
     {
         var grid = new TableLayoutPanel
         {
-            Width = 490,
+            Width = 504,
             Height = rows * 34,
             ColumnCount = 2,
             RowCount = rows,
@@ -382,18 +392,27 @@ public sealed class SettingsForm : Form
         FlatStyle = FlatStyle.Flat
     };
 
-    private static Button CreateSecondaryButton(string text)
+    private static Button CreateRoundedButton(string text, Color bg, Color hoverBg, Color fg)
     {
         var btn = new Button
         {
             Text = text,
             Dock = DockStyle.Fill,
-            BackColor = InputBg,
-            ForeColor = TextPrimary,
+            BackColor = bg,
+            ForeColor = fg,
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand
         };
         btn.FlatAppearance.BorderSize = 0;
+        btn.FlatAppearance.MouseOverBackColor = hoverBg;
+        btn.SizeChanged += (_, _) =>
+        {
+            if (btn.Width > 0 && btn.Height > 0)
+            {
+                using var path = VectorIcons.CreateRoundedRect(new RectangleF(0, 0, btn.Width, btn.Height), 8);
+                btn.Region = new Region(path);
+            }
+        };
         return btn;
     }
 
@@ -470,5 +489,14 @@ public sealed class SettingsForm : Form
         _settings.RunAtStartup = _startupCheck.Checked;
         _settings.ShowSuccessNotification = _notifySuccessCheck.Checked;
         _settings.Save();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _fadeTimer.Dispose();
+        }
+        base.Dispose(disposing);
     }
 }

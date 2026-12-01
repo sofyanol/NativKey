@@ -27,7 +27,7 @@ Traditional machine translation sounds stiff, literal, and unnatural. **QuickTra
 - **🎭 Two Distinct Tones**:
   - **Casual**: Everyday, natural spoken/chat English with contractions and authentic phrasing.
   - **Professional**: Clear, polished, modern business English for emails, Slack/Teams, and work docs.
-- **✦ Sleek Floating AI Command Bar**: When using Quick Translate (`Ctrl+Alt+T`), a minimal dark-charcoal AI composer bar appears near your cursor—review or type text, toggle `Casual` / `Professional` with `Tab`, and hit `Enter`.
+- **✦ Starry Confirm Popup & Smooth Animations**: Press `Ctrl+Alt+T` and your typed/selected text is automatically highlighted while a silky-smooth, animated starry prompt (`Translate selected text?`) slides in without stealing window focus—pick `Casual [1]` or `Professional [2]` to translate & replace instantly.
 - **🔑 Personal Google Account (Free Tier)**: Connects directly to Google Gemini (`gemini-3-flash-preview`, `gemini-3.1-flash-lite`, or `gemini-3.1-pro-preview`) using your personal Google AI Studio API key.
 - **📋 Clipboard-Safe**: Automatically saves and restores your previous clipboard content after pasting.
 - **🪶 Featherweight Native App**: Built with pure .NET 10 WinForms + Win32 APIs (`RegisterHotKey`, `SendInput`, DWM dark mode & rounded corners) with zero external dependencies.
@@ -53,7 +53,7 @@ flowchart LR
 
 | Shortcut | Action | Description |
 | :--- | :--- | :--- |
-| **`Ctrl + Alt + T`** | **Quick Translate** | Opens the floating AI Command Bar (or uses your default mode) |
+| **`Ctrl + Alt + T`** | **Quick Translate** | Highlights text & opens the animated Starry Prompt (`Casual` / `Professional`) |
 | **`Ctrl + Alt + C`** | **Direct Casual** | Instantly translates & replaces in natural casual English |
 | **`Ctrl + Alt + P`** | **Direct Professional** | Instantly translates & replaces in polished professional English |
 
@@ -63,7 +63,7 @@ flowchart LR
 
 ## Quick Start
 
-1. Download **`QuickTranslateAI-v1.0.0.zip`** from the [Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest) and extract it.
+1. Download **`QuickTranslateAI-v1.1.0.zip`** from the [Latest Release](https://github.com/sofyanol/QuickTranslateAI/releases/latest) and extract it.
 2. Run **`QuickTranslateAI.exe`** (requires [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
 3. Click the **Google AI Studio** link in Settings to create a free API key with your personal Google account.
 4. Paste your key, click **Test Connection**, and hit **Save Settings**.

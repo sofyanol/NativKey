@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace QuickTranslateAI;
@@ -5,6 +6,9 @@ namespace QuickTranslateAI;
 internal static class NativeMethods
 {
     public const int WM_HOTKEY = 0x0312;
+    public const int WM_KEYDOWN = 0x0100;
+    public const int WM_SYSKEYDOWN = 0x0104;
+    public const int WH_KEYBOARD_LL = 13;
 
     public const uint MOD_ALT = 0x0001;
     public const uint MOD_CONTROL = 0x0002;
@@ -27,6 +31,18 @@ internal static class NativeMethods
     private const ushort VK_A = 0x41;
     private const ushort VK_C = 0x43;
     private const ushort VK_V = 0x56;
+
+    public delegate nint LowLevelKeyboardProc(int nCode, nint wParam, nint lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KBDLLHOOKSTRUCT
+    {
+        public uint vkCode;
+        public uint scanCode;
+        public uint flags;
+        public uint time;
+        public nuint dwExtraInfo;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct INPUT
@@ -65,6 +81,18 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(nint hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, nint hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool UnhookWindowsHookEx(nint hhk);
+
+    [DllImport("user32.dll")]
+    public static extern nint CallNextHookEx(nint hhk, int nCode, nint wParam, nint lParam);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    public static extern nint GetModuleHandle(string? lpModuleName);
 
     [DllImport("user32.dll")]
     private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
@@ -106,10 +134,6 @@ internal static class NativeMethods
         }
     }
 
-    /// <summary>
-    /// Waits for the user to naturally release modifier keys without injecting synthetic Alt key-up
-    /// (which would focus the target window's menu bar).
-    /// </summary>
     public static async Task WaitForModifiersReleaseAsync(int maxWaitMs = 600)
     {
         ushort[] modifiers = [VK_MENU, VK_CONTROL, VK_SHIFT, VK_LWIN, VK_RWIN];
@@ -181,5 +205,46 @@ internal static class NativeMethods
                 }
             }
         };
+    }
+
+    public sealed class PopupKeyInterceptor : IDisposable
+    {
+        private readonly Func<Keys, bool> _onKeyDown;
+        private readonly LowLevelKeyboardProc _proc;
+        private nint _hookId;
+
+        public PopupKeyInterceptor(Func<Keys, bool> onKeyDown)
+        {
+            _onKeyDown = onKeyDown;
+            _proc = HookCallback;
+            using var curProcess = Process.GetCurrentProcess();
+            using var curModule = curProcess.MainModule;
+            var modHandle = GetModuleHandle(curModule?.ModuleName);
+            _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, modHandle, 0);
+        }
+
+        private nint HookCallback(int nCode, nint wParam, nint lParam)
+        {
+            if (nCode >= 0 && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN))
+            {
+                var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+                var key = (Keys)info.vkCode;
+                if (_onKeyDown(key))
+                {
+                    return 1; // Swallow handled shortcut key so it isn't typed into target field.
+                }
+            }
+
+            return CallNextHookEx(_hookId, nCode, wParam, lParam);
+        }
+
+        public void Dispose()
+        {
+            if (_hookId != 0)
+            {
+                UnhookWindowsHookEx(_hookId);
+                _hookId = 0;
+            }
+        }
     }
 }

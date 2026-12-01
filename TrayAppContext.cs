@@ -54,7 +54,7 @@ public sealed class TrayAppContext : ApplicationContext
         var menu = new ContextMenuStrip();
 
         var modeMenu = new ToolStripMenuItem("Quick Shortcut Mode");
-        _askModeItem = new ToolStripMenuItem("AI Command Bar (Choose Style)", null, (_, _) => SetDefaultStyle(TranslationStyle.AskPopup));
+        _askModeItem = new ToolStripMenuItem("Starry Prompt (Confirm & Choose Style)", null, (_, _) => SetDefaultStyle(TranslationStyle.AskPopup));
         _casualModeItem = new ToolStripMenuItem("Always Casual", null, (_, _) => SetDefaultStyle(TranslationStyle.Casual));
         _proModeItem = new ToolStripMenuItem("Always Professional", null, (_, _) => SetDefaultStyle(TranslationStyle.Professional));
         modeMenu.DropDownItems.AddRange([_askModeItem, _casualModeItem, _proModeItem]);
@@ -130,7 +130,7 @@ public sealed class TrayAppContext : ApplicationContext
 
             if (string.IsNullOrWhiteSpace(_settings.ApiKey))
             {
-                _statusPill.ShowStatus("Add your Google AI key in Settings", Color.FromArgb(224, 122, 95), null, cursorAnchor, 2500);
+                _statusPill.ShowStatus("Add your Google AI key in Settings", StatusPillKind.Error, cursorAnchor, 2500);
                 OpenSettings();
                 return;
             }
@@ -143,32 +143,34 @@ public sealed class TrayAppContext : ApplicationContext
             await NativeMethods.WaitForModifiersReleaseAsync();
 
             var capturedText = await CaptureActiveTextAsync();
-            var textToTranslate = capturedText;
-            var effectiveStyle = requestedStyle;
-            var pasteBack = !string.IsNullOrWhiteSpace(capturedText);
-
-            if (effectiveStyle == TranslationStyle.AskPopup || string.IsNullOrWhiteSpace(textToTranslate))
+            if (string.IsNullOrWhiteSpace(capturedText))
             {
-                using var popup = new AICommandPopup(cursorAnchor, capturedText, _settings.Model);
-                var decision = await popup.PickAsync();
-                if (decision is null)
+                AppLogger.Info("No text captured from active window.");
+                _statusPill.ShowStatus("Focus a text field or highlight text first", StatusPillKind.Error, cursorAnchor, 2200);
+                if (previousClipboard is not null) SafeClipboardSetText(previousClipboard);
+                return;
+            }
+
+            var effectiveStyle = requestedStyle;
+            if (effectiveStyle == TranslationStyle.AskPopup)
+            {
+                using var popup = new StarPromptPopup(cursorAnchor, capturedText);
+                var chosen = await popup.PickAsync();
+                if (chosen is null)
                 {
-                    if (targetWindow != 0) NativeMethods.SetForegroundWindow(targetWindow);
                     if (previousClipboard is not null) SafeClipboardSetText(previousClipboard);
                     return;
                 }
 
-                effectiveStyle = decision.Style;
-                textToTranslate = decision.Text;
-                pasteBack = decision.PasteBack;
+                effectiveStyle = chosen.Value;
             }
 
             _trayIcon.Text = "QuickTranslate AI - Translating...";
-            _statusPill.ShowStatus("✦  Translating...", Color.FromArgb(99, 102, 241), null, cursorAnchor);
+            _statusPill.ShowStatus("Translating...", StatusPillKind.Loading, cursorAnchor);
 
             var sw = Stopwatch.StartNew();
             var translated = await _translator.TranslateAsync(
-                textToTranslate,
+                capturedText,
                 effectiveStyle,
                 _settings.ApiKey,
                 _settings.Model);
@@ -176,43 +178,35 @@ public sealed class TrayAppContext : ApplicationContext
 
             AppLogger.Info($"Translated ({effectiveStyle}, {_settings.Model}) in {sw.ElapsedMilliseconds}ms.");
 
-            SafeClipboardSetText(translated);
-
-            if (pasteBack)
+            if (targetWindow != 0 && NativeMethods.GetForegroundWindow() != targetWindow)
             {
-                if (targetWindow != 0)
-                {
-                    NativeMethods.SetForegroundWindow(targetWindow);
-                    await Task.Delay(45);
-                }
+                NativeMethods.SetForegroundWindow(targetWindow);
+                await Task.Delay(35);
+            }
 
-                await NativeMethods.SendCtrlKeyAsync('V');
+            SafeClipboardSetText(translated);
+            await NativeMethods.SendCtrlKeyAsync('V');
 
-                if (_settings.ShowSuccessNotification)
-                {
-                    var label = effectiveStyle == TranslationStyle.Professional ? "Professional" : "Casual";
-                    _statusPill.ShowStatus($"✓  Translated ({label})", Color.FromArgb(16, 185, 129), null, cursorAnchor, 1100);
-                }
-                else
-                {
-                    _statusPill.HideImmediate();
-                }
-
-                if (_settings.RestoreClipboard && previousClipboard is not null)
-                {
-                    await Task.Delay(180);
-                    SafeClipboardSetText(previousClipboard);
-                }
+            if (_settings.ShowSuccessNotification)
+            {
+                var label = effectiveStyle == TranslationStyle.Professional ? "Professional" : "Casual";
+                _statusPill.ShowStatus($"Translated ({label})", StatusPillKind.Success, cursorAnchor, 1100);
             }
             else
             {
-                _statusPill.ShowStatus("✓  Translated & copied to clipboard", Color.FromArgb(16, 185, 129), null, cursorAnchor, 1800);
+                _statusPill.BeginFadeOut();
+            }
+
+            if (_settings.RestoreClipboard && previousClipboard is not null)
+            {
+                await Task.Delay(180);
+                SafeClipboardSetText(previousClipboard);
             }
         }
         catch (Exception ex)
         {
             AppLogger.Error("Translate failed: " + ex.Message);
-            _statusPill.ShowStatus(ex.Message, Color.FromArgb(220, 76, 76), null, cursorAnchor, 3500);
+            _statusPill.ShowStatus(ex.Message, StatusPillKind.Error, cursorAnchor, 3500);
         }
         finally
         {
@@ -227,7 +221,7 @@ public sealed class TrayAppContext : ApplicationContext
         var seqBefore = NativeMethods.GetClipboardSequenceNumber();
         await NativeMethods.SendCtrlKeyAsync('C');
 
-        var copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 260);
+        var copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 250);
         var text = copied && SafeClipboardContainsText() ? SafeClipboardGetText() : null;
 
         if (string.IsNullOrWhiteSpace(text) && _settings.AutoSelectAllIfNoneSelected)
@@ -237,7 +231,7 @@ public sealed class TrayAppContext : ApplicationContext
 
             seqBefore = NativeMethods.GetClipboardSequenceNumber();
             await NativeMethods.SendCtrlKeyAsync('C');
-            copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 300);
+            copied = await WaitForClipboardChangeAsync(seqBefore, timeoutMs: 280);
             text = copied && SafeClipboardContainsText() ? SafeClipboardGetText() : null;
         }
 
@@ -324,14 +318,7 @@ public sealed class TrayAppContext : ApplicationContext
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Color.Transparent);
 
-        using var path = new GraphicsPath();
-        const int r = 8;
-        path.AddArc(1, 1, r, r, 180, 90);
-        path.AddArc(30 - r, 1, r, r, 270, 90);
-        path.AddArc(30 - r, 30 - r, r, r, 0, 90);
-        path.AddArc(1, 30 - r, r, r, 90, 90);
-        path.CloseFigure();
-
+        using var path = VectorIcons.CreateRoundedRect(new RectangleF(1, 1, 30, 30), 8);
         using var brush = new LinearGradientBrush(
             new Point(0, 0),
             new Point(32, 32),
@@ -339,13 +326,8 @@ public sealed class TrayAppContext : ApplicationContext
             Color.FromArgb(99, 102, 241));
         g.FillPath(brush, path);
 
-        using var font = new Font("Segoe UI", 11F, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var sf = new StringFormat
-        {
-            Alignment = StringAlignment.Center,
-            LineAlignment = StringAlignment.Center
-        };
-        g.DrawString("AI", font, Brushes.White, new RectangleF(0, 0, 32, 32), sf);
+        VectorIcons.DrawFourPointStar(g, 16, 16, 9.5f, Color.White);
+        VectorIcons.DrawFourPointStar(g, 23.5f, 8.5f, 3.8f, Color.FromArgb(230, 255, 255, 255));
 
         var hIcon = bmp.GetHicon();
         return Icon.FromHandle(hIcon);
