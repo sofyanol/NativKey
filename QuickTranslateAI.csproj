@@ -9,6 +9,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>QuickTranslateAI</AssemblyName>
     <Product>QuickTranslate AI</Product>
+    <Version>2.9.0</Version>
     <Description>Lightweight background AI translator using Google Gemini</Description>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);installer\**;dist\**;dist-standalone\**;dist-setup\**</DefaultItemExcludes>

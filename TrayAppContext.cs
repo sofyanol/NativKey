@@ -14,9 +14,12 @@ public sealed class TrayAppContext : ApplicationContext
 
     private ToolStripMenuItem _casualModeItem = null!;
     private ToolStripMenuItem _proModeItem = null!;
+    private ToolStripMenuItem _updateMenuItem = null!;
     private readonly List<ToolStripMenuItem> _nativeLangItems = [];
     private readonly List<ToolStripMenuItem> _langItems = [];
     private SettingsForm? _openSettingsForm;
+    private UpdateInfo? _availableUpdate;
+    private bool _isCheckingUpdate;
     private bool _isTranslating;
 
     public TrayAppContext()
@@ -33,9 +36,17 @@ public sealed class TrayAppContext : ApplicationContext
         };
 
         _trayIcon.DoubleClick += (_, _) => OpenSettings();
+        _trayIcon.BalloonTipClicked += (_, _) =>
+        {
+            if (_availableUpdate is not null)
+            {
+                _ = PromptAndInstallUpdateAsync(_availableUpdate);
+            }
+        };
 
         RegisterHotkeys();
         UpdateMenuChecks();
+        ScheduleStartupUpdateCheck();
 
         AppLogger.Info($"Started. Model={_settings.Model}, Native={_settings.NativeLanguage}, Target={_settings.TargetLanguage}, Style={_settings.DefaultStyle}, Hotkey={_settings.QuickHotkey}");
 
@@ -76,12 +87,14 @@ public sealed class TrayAppContext : ApplicationContext
         }
 
         var settingsItem = new ToolStripMenuItem("Settings...", null, (_, _) => OpenSettings());
+        _updateMenuItem = new ToolStripMenuItem($"Check for Updates (v{AutoUpdater.CurrentVersion.ToString(3)})", null, (_, _) => _ = HandleUpdateMenuClickAsync());
         var exitItem = new ToolStripMenuItem("Exit", null, (_, _) => ExitApplication());
 
         menu.Items.Add(nativeMenu);
         menu.Items.Add(langMenu);
         menu.Items.Add(modeMenu);
         menu.Items.Add(settingsItem);
+        menu.Items.Add(_updateMenuItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
 
@@ -342,6 +355,115 @@ public sealed class TrayAppContext : ApplicationContext
         }
         _openSettingsForm.Dispose();
         _openSettingsForm = null;
+    }
+
+    private void ScheduleStartupUpdateCheck()
+    {
+        var timer = new System.Windows.Forms.Timer { Interval = 5000 };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            timer.Dispose();
+            await CheckForUpdatesAsync(silent: true);
+        };
+        timer.Start();
+    }
+
+    private async Task HandleUpdateMenuClickAsync()
+    {
+        if (_availableUpdate is not null)
+        {
+            await PromptAndInstallUpdateAsync(_availableUpdate);
+            return;
+        }
+
+        await CheckForUpdatesAsync(silent: false);
+    }
+
+    private async Task CheckForUpdatesAsync(bool silent)
+    {
+        if (_isCheckingUpdate) return;
+        _isCheckingUpdate = true;
+
+        if (!silent)
+        {
+            _updateMenuItem.Text = "Checking for updates...";
+            _updateMenuItem.Enabled = false;
+        }
+
+        try
+        {
+            var update = await AutoUpdater.CheckForUpdateAsync();
+            if (update is not null)
+            {
+                _availableUpdate = update;
+                _updateMenuItem.Text = $"Update Available ({update.TagName}) — Click to Install";
+
+                if (silent)
+                {
+                    _trayIcon.ShowBalloonTip(
+                        6000,
+                        "NativKey Update Available",
+                        $"Version {update.TagName} is ready! Click here to update automatically.",
+                        ToolTipIcon.Info);
+                }
+                else
+                {
+                    await PromptAndInstallUpdateAsync(update);
+                }
+            }
+            else
+            {
+                _updateMenuItem.Text = $"Check for Updates (v{AutoUpdater.CurrentVersion.ToString(3)})";
+                if (!silent)
+                {
+                    MessageBox.Show(
+                        $"You are using the latest version (v{AutoUpdater.CurrentVersion.ToString(3)}).",
+                        "NativKey — Up to Date",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+            }
+        }
+        finally
+        {
+            _isCheckingUpdate = false;
+            _updateMenuItem.Enabled = true;
+        }
+    }
+
+    private async Task PromptAndInstallUpdateAsync(UpdateInfo update)
+    {
+        var answer = MessageBox.Show(
+            $"A new version of NativKey ({update.TagName}) is available.\n\nCurrent version: v{AutoUpdater.CurrentVersion.ToString(3)}\nNew version: {update.TagName}\n\nDo you want to download and install it now?",
+            "NativKey Update Available",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Information);
+
+        if (answer != DialogResult.Yes) return;
+
+        _updateMenuItem.Text = "Downloading update...";
+        _updateMenuItem.Enabled = false;
+
+        try
+        {
+            var shouldExit = await AutoUpdater.DownloadAndApplyAsync(update);
+            if (shouldExit)
+            {
+                ExitApplication();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error($"Failed to download update: {ex.Message}");
+            _updateMenuItem.Text = $"Update Available ({update.TagName}) — Click to Install";
+            _updateMenuItem.Enabled = true;
+            MessageBox.Show(
+                $"Failed to download the update automatically:\n{ex.Message}\n\nYou can download it manually from GitHub Releases.",
+                "NativKey Update Error",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
     }
 
     private void ExitApplication()
