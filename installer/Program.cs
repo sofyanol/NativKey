@@ -11,9 +11,21 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        if (args.Length > 0 && args[0].Equals("--uninstall", StringComparison.OrdinalIgnoreCase))
+        var isUninstall = args.Any(a => a.Equals("--uninstall", StringComparison.OrdinalIgnoreCase));
+        var isSilent = args.Any(a =>
+            a.Equals("--silent", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("/S", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("/SILENT", StringComparison.OrdinalIgnoreCase));
+
+        if (isUninstall)
         {
-            RunUninstall();
+            RunUninstall(isSilent);
+            return;
+        }
+
+        if (isSilent)
+        {
+            RunSilentInstall();
             return;
         }
 
@@ -21,7 +33,90 @@ internal static class Program
         Application.Run(new SetupForm());
     }
 
-    private static void RunUninstall()
+    internal static void RegisterUninstallEntry(string installDir, string targetExe, string setupCopy)
+    {
+        var ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "2.9.0";
+        var sizeKb = File.Exists(targetExe) ? (int)Math.Max(1, new FileInfo(targetExe).Length / 1024) : 0;
+
+        using var uninstKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\QuickTranslateAI");
+        uninstKey.SetValue("DisplayName", "NativKey (QuickTranslate AI)");
+        uninstKey.SetValue("DisplayVersion", ver);
+        uninstKey.SetValue("Publisher", "sofyanol");
+        uninstKey.SetValue("DisplayIcon", $"{targetExe},0");
+        uninstKey.SetValue("InstallLocation", installDir);
+        uninstKey.SetValue("URLInfoAbout", "https://github.com/sofyanol/NativKey");
+        if (sizeKb > 0)
+        {
+            uninstKey.SetValue("EstimatedSize", sizeKb, RegistryValueKind.DWord);
+        }
+        uninstKey.SetValue("UninstallString", $"\"{setupCopy}\" --uninstall");
+        uninstKey.SetValue("QuietUninstallString", $"\"{setupCopy}\" --uninstall --silent");
+        uninstKey.SetValue("NoModify", 1, RegistryValueKind.DWord);
+        uninstKey.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+    }
+
+    private static void RunSilentInstall()
+    {
+        try
+        {
+            foreach (var p in Process.GetProcessesByName("QuickTranslateAI"))
+            {
+                try { p.Kill(); p.WaitForExit(3000); } catch { }
+            }
+
+            var installDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs",
+                "QuickTranslateAI");
+            Directory.CreateDirectory(installDir);
+
+            var targetExe = Path.Combine(installDir, "QuickTranslateAI.exe");
+            var setupCopy = Path.Combine(installDir, "QuickTranslateAI-Setup.exe");
+
+            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("QuickTranslateAI.exe")
+                ?? throw new InvalidOperationException("Embedded QuickTranslateAI.exe not found.");
+
+            // Retry briefly in case Windows still holds a lock on the exiting process executable.
+            for (var attempt = 0; attempt < 8; attempt++)
+            {
+                try
+                {
+                    stream.Position = 0;
+                    using var fs = File.Create(targetExe);
+                    stream.CopyTo(fs);
+                    break;
+                }
+                catch (IOException) when (attempt < 7)
+                {
+                    Thread.Sleep(350);
+                }
+            }
+
+            var currentExe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(currentExe) && !currentExe.Equals(setupCopy, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Copy(currentExe, setupCopy, overwrite: true); } catch { }
+            }
+
+            try
+            {
+                RegisterUninstallEntry(installDir, targetExe, setupCopy);
+            }
+            catch { }
+
+            Process.Start(new ProcessStartInfo(targetExe)
+            {
+                WorkingDirectory = installDir,
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Silent update should never crash with an unhandled dialog.
+        }
+    }
+
+    private static void RunUninstall(bool silent)
     {
         try
         {
@@ -53,11 +148,14 @@ internal static class Program
         try { if (File.Exists(startLnk)) File.Delete(startLnk); } catch { }
 
         var installDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "QuickTranslateAI");
-        MessageBox.Show(
-            $"QuickTranslate AI has been uninstalled.\n\nIf any files remain in:\n{installDir}\nyou can delete that folder safely.",
-            "QuickTranslate AI Uninstaller",
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Information);
+        if (!silent)
+        {
+            MessageBox.Show(
+                $"QuickTranslate AI has been uninstalled.\n\nIf any files remain in:\n{installDir}\nyou can delete that folder safely.",
+                "QuickTranslate AI Uninstaller",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
     }
 }
 
@@ -319,17 +417,8 @@ internal sealed class SetupForm : Form
                 runKey?.SetValue("QuickTranslateAI", $"\"{targetExe}\"");
             }
 
-            // Register Add/Remove Programs uninstaller
-            using (var uninstKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\QuickTranslateAI"))
-            {
-                uninstKey.SetValue("DisplayName", "QuickTranslate AI");
-                uninstKey.SetValue("DisplayVersion", "2.0.0");
-                uninstKey.SetValue("Publisher", "sofyanol");
-                uninstKey.SetValue("UninstallString", $"\"{setupCopy}\" --uninstall");
-                uninstKey.SetValue("InstallLocation", installDir);
-                uninstKey.SetValue("NoModify", 1);
-                uninstKey.SetValue("NoRepair", 1);
-            }
+            // Register Add/Remove Programs & UniGetUI metadata
+            Program.RegisterUninstallEntry(installDir, targetExe, setupCopy);
 
             _progressBar.Value = 100;
             _statusLabel.ForeColor = Color.FromArgb(52, 211, 153);

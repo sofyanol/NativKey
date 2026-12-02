@@ -19,7 +19,9 @@ public sealed class TrayAppContext : ApplicationContext
     private readonly List<ToolStripMenuItem> _langItems = [];
     private SettingsForm? _openSettingsForm;
     private UpdateInfo? _availableUpdate;
+    private System.Windows.Forms.Timer? _periodicUpdateTimer;
     private bool _isCheckingUpdate;
+    private bool _isUpdatingSilently;
     private bool _isTranslating;
 
     public TrayAppContext()
@@ -359,14 +361,24 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void ScheduleStartupUpdateCheck()
     {
-        var timer = new System.Windows.Forms.Timer { Interval = 5000 };
-        timer.Tick += async (_, _) =>
+        var startupTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+        startupTimer.Tick += async (_, _) =>
         {
-            timer.Stop();
-            timer.Dispose();
+            startupTimer.Stop();
+            startupTimer.Dispose();
             await CheckForUpdatesAsync(silent: true);
         };
-        timer.Start();
+        startupTimer.Start();
+
+        _periodicUpdateTimer = new System.Windows.Forms.Timer { Interval = 60 * 60 * 1000 }; // Every 1 hour
+        _periodicUpdateTimer.Tick += async (_, _) =>
+        {
+            if (!_isTranslating)
+            {
+                await CheckForUpdatesAsync(silent: true);
+            }
+        };
+        _periodicUpdateTimer.Start();
     }
 
     private async Task HandleUpdateMenuClickAsync()
@@ -382,7 +394,7 @@ public sealed class TrayAppContext : ApplicationContext
 
     private async Task CheckForUpdatesAsync(bool silent)
     {
-        if (_isCheckingUpdate) return;
+        if (_isCheckingUpdate || _isUpdatingSilently) return;
         _isCheckingUpdate = true;
 
         if (!silent)
@@ -401,6 +413,30 @@ public sealed class TrayAppContext : ApplicationContext
 
                 if (silent)
                 {
+                    if (AutoUpdater.IsInstalledCopy() && !string.IsNullOrWhiteSpace(update.DownloadUrl) && !_isTranslating)
+                    {
+                        _isUpdatingSilently = true;
+                        _updateMenuItem.Text = $"Updating to {update.TagName}...";
+                        _updateMenuItem.Enabled = false;
+                        try
+                        {
+                            var shouldExit = await AutoUpdater.DownloadAndApplyAsync(update, silent: true);
+                            if (shouldExit)
+                            {
+                                ExitApplication();
+                                return;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            AppLogger.Error($"Silent auto-update failed: {ex.Message}");
+                        }
+                        finally
+                        {
+                            _isUpdatingSilently = false;
+                        }
+                    }
+
                     _trayIcon.ShowBalloonTip(
                         6000,
                         "NativKey Update Available",
@@ -468,6 +504,8 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void ExitApplication()
     {
+        _periodicUpdateTimer?.Stop();
+        _periodicUpdateTimer?.Dispose();
         _trayIcon.Visible = false;
         _statusPill.Dispose();
         _hotkeyManager.Dispose();

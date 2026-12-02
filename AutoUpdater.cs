@@ -124,7 +124,7 @@ public static class AutoUpdater
         }
     }
 
-    public static async Task<bool> DownloadAndApplyAsync(UpdateInfo update, CancellationToken ct = default)
+    public static async Task<bool> DownloadAndApplyAsync(UpdateInfo update, bool silent = false, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(update.DownloadUrl))
         {
@@ -135,17 +135,21 @@ public static class AutoUpdater
         var tempFile = Path.Combine(
             Path.GetTempPath(),
             $"QuickTranslateAI-update-{update.RemoteVersion}-{(update.IsSetupAsset ? "setup" : "portable")}.exe");
+        var partFile = tempFile + ".tmp";
 
         using (var response = await Http.GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct))
         {
             response.EnsureSuccessStatusCode();
-            await using var fs = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.None);
+            await using var fs = new FileStream(partFile, FileMode.Create, FileAccess.Write, FileShare.None);
             await response.Content.CopyToAsync(fs, ct);
         }
 
+        File.Move(partFile, tempFile, overwrite: true);
+
         if (update.IsSetupAsset)
         {
-            Process.Start(new ProcessStartInfo(tempFile) { UseShellExecute = true });
+            var args = silent ? "--silent" : string.Empty;
+            Process.Start(new ProcessStartInfo(tempFile, args) { UseShellExecute = true });
             return true;
         }
 
