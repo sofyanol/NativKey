@@ -9,7 +9,7 @@ public sealed class GeminiTranslator
 {
     private static readonly HttpClient Http = new()
     {
-        Timeout = TimeSpan.FromSeconds(25)
+        Timeout = TimeSpan.FromSeconds(60)
     };
 
     private static readonly string[] FallbackModels =
@@ -178,8 +178,8 @@ public sealed class GeminiTranslator
             }
             catch (ModelUnavailableException ex)
             {
-                // Put 429/404 in cooldown for 10 mins, 503 for 45s so next call is instant.
-                var cooldown = ex.StatusCode == HttpStatusCode.ServiceUnavailable
+                // Put 429/404 in cooldown for 10 mins, 503/408 for 45s so next call is instant.
+                var cooldown = ex.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.RequestTimeout
                     ? TimeSpan.FromSeconds(45)
                     : TimeSpan.FromMinutes(10);
                 CooldownUntil[candidate] = DateTime.UtcNow + cooldown;
@@ -231,18 +231,32 @@ public sealed class GeminiTranslator
                 generationConfig = new { temperature = 0.25 }
             };
 
-        using var response = await Http.PostAsJsonAsync(endpoint, requestBody, ct);
-        var rawJson = await response.Content.ReadAsStringAsync(ct);
-
-        if (!response.IsSuccessStatusCode)
+        HttpResponseMessage response;
+        string rawJson;
+        try
         {
-            var friendly = FormatFriendlyError(rawJson, response.StatusCode);
-            if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.NotFound or HttpStatusCode.ServiceUnavailable)
-            {
-                throw new ModelUnavailableException(response.StatusCode, friendly);
-            }
+            response = await Http.PostAsJsonAsync(endpoint, requestBody, ct);
+            rawJson = await response.Content.ReadAsStringAsync(ct);
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ModelUnavailableException(
+                HttpStatusCode.RequestTimeout,
+                "Translation timed out — the AI server took too long to respond. Please try again.");
+        }
 
-            throw new InvalidOperationException(friendly);
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                var friendly = FormatFriendlyError(rawJson, response.StatusCode);
+                if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.NotFound or HttpStatusCode.ServiceUnavailable)
+                {
+                    throw new ModelUnavailableException(response.StatusCode, friendly);
+                }
+
+                throw new InvalidOperationException(friendly);
+            }
         }
 
         using var doc = JsonDocument.Parse(rawJson);

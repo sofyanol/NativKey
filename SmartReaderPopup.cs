@@ -12,6 +12,8 @@ internal sealed class SmoothReaderCanvas : Control
     private int _scrollOffset;
     private int _contentHeight;
     private bool _hoverScroll;
+    private bool _scrollDragging;
+    private float _scrollDragOffsetY;
     private bool _rightDragging;
     private Point _rightDragStartScreen;
     private Point _rightDragStartForm;
@@ -42,6 +44,23 @@ internal sealed class SmoothReaderCanvas : Control
 
         MouseDown += (_, e) =>
         {
+            if (e.Button == MouseButtons.Left && TryGetScrollbarMetrics(out var metrics) && e.X >= Width - 22)
+            {
+                _scrollDragging = true;
+                Capture = true;
+                if (e.Y >= metrics.ThumbY && e.Y <= metrics.ThumbY + metrics.ThumbH)
+                {
+                    _scrollDragOffsetY = e.Y - metrics.ThumbY;
+                }
+                else
+                {
+                    _scrollDragOffsetY = metrics.ThumbH / 2f;
+                    ScrollToThumbY(e.Y - _scrollDragOffsetY, metrics);
+                }
+                Invalidate();
+                return;
+            }
+
             if (e.Button == MouseButtons.Right && FindForm() is { } form)
             {
                 _rightDragging = true;
@@ -62,16 +81,35 @@ internal sealed class SmoothReaderCanvas : Control
                 return;
             }
 
-            var nearBar = _contentHeight > Height && e.X >= Width - 16;
+            if (_scrollDragging && TryGetScrollbarMetrics(out var metrics))
+            {
+                ScrollToThumbY(e.Y - _scrollDragOffsetY, metrics);
+                Invalidate();
+                return;
+            }
+
+            var nearBar = _contentHeight > Height && e.X >= Width - 22;
             if (nearBar != _hoverScroll)
             {
                 _hoverScroll = nearBar;
+                Cursor = nearBar ? Cursors.Hand : Cursors.Default;
                 Invalidate();
             }
         };
 
         MouseUp += (_, e) =>
         {
+            if (e.Button == MouseButtons.Left && _scrollDragging)
+            {
+                _scrollDragging = false;
+                Capture = false;
+                var nearBar = _contentHeight > Height && e.X >= Width - 22;
+                _hoverScroll = nearBar;
+                Cursor = nearBar ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+                return;
+            }
+
             if (e.Button == MouseButtons.Right && _rightDragging)
             {
                 _rightDragging = false;
@@ -81,9 +119,10 @@ internal sealed class SmoothReaderCanvas : Control
 
         MouseLeave += (_, _) =>
         {
-            if (!_rightDragging && _hoverScroll)
+            if (!_rightDragging && !_scrollDragging && _hoverScroll)
             {
                 _hoverScroll = false;
+                Cursor = Cursors.Default;
                 Invalidate();
             }
         };
@@ -237,21 +276,45 @@ internal sealed class SmoothReaderCanvas : Control
             TextRenderer.DrawText(g, line, _activeFont, rect, fg, flags);
         }
 
-        // Sleek 5px dark rounded pill scrollbar when overflowing
-        if (_contentHeight > Height)
+        // Sleek rounded pill scrollbar when overflowing
+        if (TryGetScrollbarMetrics(out var metrics))
         {
-            var trackH = Height - 16f;
-            var thumbH = Math.Max(28f, trackH * ((float)Height / _contentHeight));
-            var maxScroll = _contentHeight - Height;
-            var scrollRatio = maxScroll > 0 ? (float)_scrollOffset / maxScroll : 0f;
-            var thumbY = 8f + scrollRatio * (trackH - thumbH);
-            var barW = _hoverScroll ? 6f : 4.5f;
+            var active = _hoverScroll || _scrollDragging;
+            var barW = active ? 6.5f : 4.5f;
             var barX = Width - barW - 6f;
 
-            using var barPath = VectorIcons.CreateRoundedRect(new RectangleF(barX, thumbY, barW, thumbH), barW / 2f);
-            using var barBrush = new SolidBrush(_hoverScroll ? Color.FromArgb(140, 155, 220) : Color.FromArgb(72, 78, 108));
+            using var barPath = VectorIcons.CreateRoundedRect(new RectangleF(barX, metrics.ThumbY, barW, metrics.ThumbH), barW / 2f);
+            using var barBrush = new SolidBrush(active ? Color.FromArgb(140, 155, 220) : Color.FromArgb(72, 78, 108));
             g.FillPath(barBrush, barPath);
         }
+    }
+
+    private readonly record struct ScrollbarMetrics(float TrackTop, float TrackH, float ThumbY, float ThumbH, int MaxScroll);
+
+    private bool TryGetScrollbarMetrics(out ScrollbarMetrics metrics)
+    {
+        if (_contentHeight <= Height)
+        {
+            metrics = default;
+            return false;
+        }
+
+        const float trackTop = 8f;
+        var trackH = Math.Max(28f, Height - 16f);
+        var thumbH = Math.Max(28f, trackH * ((float)Height / _contentHeight));
+        var maxScroll = _contentHeight - Height;
+        var scrollRatio = maxScroll > 0 ? (float)_scrollOffset / maxScroll : 0f;
+        var thumbY = trackTop + scrollRatio * (trackH - thumbH);
+        metrics = new ScrollbarMetrics(trackTop, trackH, thumbY, thumbH, maxScroll);
+        return true;
+    }
+
+    private void ScrollToThumbY(float targetThumbY, ScrollbarMetrics metrics)
+    {
+        var usableTrack = Math.Max(1f, metrics.TrackH - metrics.ThumbH);
+        var clampedThumbY = Math.Clamp(targetThumbY, metrics.TrackTop, metrics.TrackTop + usableTrack);
+        var ratio = (clampedThumbY - metrics.TrackTop) / usableTrack;
+        _scrollOffset = Math.Clamp((int)Math.Round(ratio * metrics.MaxScroll), 0, metrics.MaxScroll);
     }
 
     protected override void Dispose(bool disposing)
