@@ -1,50 +1,138 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Text;
 
 namespace QuickTranslateAI;
 
-internal sealed class SmoothReaderCanvas : Control
+public sealed class SmartReaderPopup : Form
 {
-    private string _text = string.Empty;
+    private const int Pad = 46; // Margin for soft shadow + elastic spring overshoot
+    private const float OrbSize = 56f;
+
+    private static readonly Color BodyBg = Color.FromArgb(248, 22, 24, 34);
+    private static readonly Color BorderIdle = Color.FromArgb(185, 58, 63, 90);
+    private static readonly Color AuroraIndigo = Color.FromArgb(99, 102, 241);
+    private static readonly Color AuroraCyan = Color.FromArgb(56, 189, 248);
+    private static readonly Color AuroraCoral = Color.FromArgb(244, 114, 182);
+    private static readonly Color TextNormal = Color.FromArgb(242, 244, 250);
+    private static readonly Color TextError = Color.FromArgb(248, 113, 113);
+
+    private readonly GeminiTranslator _translator;
+    private readonly string _sourceText;
+    private readonly TranslationStyle _style;
+    private readonly string _targetLanguage;
+    private readonly string _apiKey;
+    private readonly string _model;
+    private readonly Point _anchorCursor;
+    private readonly Rectangle _screenArea;
+
+    private readonly Func<float, bool> _frameCb;
+    private Bitmap? _backBmp;
+    private Graphics? _backG;
+
+    // Orb & Card Spring Physics (underdamped for lively elastic overshoot & settle)
+    private SpringFloat _scaleSpring = new(0.25f, 360f, 17f) { Target = 1f };
+    private SpringFloat _widthSpring = new(OrbSize, 260f, 16.5f);
+    private SpringFloat _heightSpring = new(OrbSize, 260f, 16.5f);
+    private SpringFloat _radiusSpring = new(OrbSize / 2f, 260f, 17f);
+    private SpringFloat _cxSpring;
+    private SpringFloat _cySpring;
+    private float _alphaT;
+    private float _textRevealT;
+    private float _orbitAngle;
+    private float _pulsePhase;
+
+    // Content & Layout
+    private string _lastTranslatedText = string.Empty;
+    private string _displayText = string.Empty;
+    private bool _hasTranslation;
     private bool _isRtl;
     private bool _isError;
     private bool _isCompactWord;
-    private int _scrollOffset;
+    private Font _activeFont = new("IBM Plex Sans Arabic", 13F);
+    private readonly List<(string Line, float Y, float Height)> _layoutLines = [];
     private int _contentHeight;
+    private int _layoutWidth;
+
+    // Scrolling & Interaction
+    private float _scrollOffsetF;
+    private float _targetScrollOffset;
+    private float _scrollBarHoverT;
     private bool _hoverScroll;
     private bool _scrollDragging;
     private float _scrollDragOffsetY;
     private bool _rightDragging;
     private Point _rightDragStartScreen;
     private Point _rightDragStartForm;
-    private readonly List<(string Line, float Y, float Height)> _layoutLines = [];
-    private Font _activeFont = new("IBM Plex Sans Arabic", 13F);
+    private bool _closing;
 
-    public int IdealContentHeight => _contentHeight;
-
-    public SmoothReaderCanvas()
+    public SmartReaderPopup(
+        Point cursorPos,
+        string sourceText,
+        TranslationStyle initialStyle,
+        string initialLanguage,
+        GeminiTranslator translator,
+        string apiKey,
+        string model)
     {
-        SetStyle(
-            ControlStyles.AllPaintingInWmPaint |
-            ControlStyles.OptimizedDoubleBuffer |
-            ControlStyles.ResizeRedraw |
-            ControlStyles.UserPaint,
-            true);
+        _anchorCursor = cursorPos;
+        _sourceText = sourceText;
+        _style = initialStyle == TranslationStyle.AskPopup ? TranslationStyle.Casual : initialStyle;
+        _targetLanguage = initialLanguage;
+        _translator = translator;
+        _apiKey = apiKey;
+        _model = model;
 
-        BackColor = Color.FromArgb(22, 24, 34);
-        Padding = new Padding(24, 20, 24, 20);
+        _screenArea = Screen.FromPoint(cursorPos).WorkingArea;
+        var maxCardW = Math.Min(780, _screenArea.Width - 28);
+        var maxCardH = Math.Min(660, _screenArea.Height - 36);
+        var winW = maxCardW + Pad * 2;
+        var winH = maxCardH + Pad * 2;
+
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.Manual;
+        ShowInTaskbar = false;
+        TopMost = true;
+        KeyPreview = true;
+        Size = new Size(winW, winH);
+
+        // Position fixed layered window so cursor & any expanded card fit inside with Pad margin
+        var winX = Math.Clamp(cursorPos.X - winW / 2, _screenArea.Left - Pad + 10, _screenArea.Right - winW + Pad - 10);
+        var winY = Math.Clamp(cursorPos.Y - 44, _screenArea.Top - Pad + 8, _screenArea.Bottom - winH + Pad - 8);
+        Location = new Point(winX, winY);
+
+        // Start orb right at cursor position (in local window coordinates)
+        var orbCx = Math.Clamp(cursorPos.X - winX, Pad + OrbSize / 2f, winW - Pad - OrbSize / 2f);
+        var orbCy = Math.Clamp(cursorPos.Y - winY + 12f, Pad + OrbSize / 2f, winH - Pad - OrbSize / 2f);
+        _cxSpring = new SpringFloat(orbCx, 260f, 17.5f);
+        _cySpring = new SpringFloat(orbCy, 260f, 17.5f);
+
+        try
+        {
+            if (Environment.ProcessPath is { } exe)
+            {
+                Icon = Icon.ExtractAssociatedIcon(exe);
+            }
+        }
+        catch { }
+
+        _frameCb = OnFrame;
 
         MouseWheel += (_, e) =>
         {
-            if (_contentHeight <= Height) return;
-            var delta = -e.Delta / 2;
-            _scrollOffset = Math.Clamp(_scrollOffset + delta, 0, Math.Max(0, _contentHeight - Height));
-            Invalidate();
+            if (!_hasTranslation) return;
+            var curH = (int)MathF.Round(_heightSpring.Target);
+            if (_contentHeight <= curH) return;
+            var delta = -e.Delta * 0.55f;
+            var maxScroll = Math.Max(0, _contentHeight - curH);
+            _scrollOffsetF = Math.Clamp(_scrollOffsetF + delta, 0, maxScroll);
+            _targetScrollOffset = _scrollOffsetF;
+            RenderFrame();
         };
 
         MouseDown += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left && TryGetScrollbarMetrics(out var metrics) && e.X >= Width - 22)
+            if (e.Button == MouseButtons.Left && TryGetScrollbarMetrics(out var metrics) && e.X >= metrics.BarHitLeft)
             {
                 _scrollDragging = true;
                 Capture = true;
@@ -57,25 +145,25 @@ internal sealed class SmoothReaderCanvas : Control
                     _scrollDragOffsetY = metrics.ThumbH / 2f;
                     ScrollToThumbY(e.Y - _scrollDragOffsetY, metrics);
                 }
-                Invalidate();
+                FrameScheduler.Subscribe(_frameCb);
                 return;
             }
 
-            if (e.Button == MouseButtons.Right && FindForm() is { } form)
+            if (e.Button == MouseButtons.Right)
             {
                 _rightDragging = true;
                 _rightDragStartScreen = Cursor.Position;
-                _rightDragStartForm = form.Location;
+                _rightDragStartForm = Location;
                 Cursor = Cursors.SizeAll;
             }
         };
 
         MouseMove += (_, e) =>
         {
-            if (_rightDragging && FindForm() is { } form)
+            if (_rightDragging)
             {
                 var cur = Cursor.Position;
-                form.Location = new Point(
+                Location = new Point(
                     _rightDragStartForm.X + (cur.X - _rightDragStartScreen.X),
                     _rightDragStartForm.Y + (cur.Y - _rightDragStartScreen.Y));
                 return;
@@ -84,16 +172,16 @@ internal sealed class SmoothReaderCanvas : Control
             if (_scrollDragging && TryGetScrollbarMetrics(out var metrics))
             {
                 ScrollToThumbY(e.Y - _scrollDragOffsetY, metrics);
-                Invalidate();
+                FrameScheduler.Subscribe(_frameCb);
                 return;
             }
 
-            var nearBar = _contentHeight > Height && e.X >= Width - 22;
+            var nearBar = _hasTranslation && TryGetScrollbarMetrics(out var m) && e.X >= m.BarHitLeft && e.Y >= m.CardTop && e.Y <= m.CardBottom;
             if (nearBar != _hoverScroll)
             {
                 _hoverScroll = nearBar;
                 Cursor = nearBar ? Cursors.Hand : Cursors.Default;
-                Invalidate();
+                FrameScheduler.Subscribe(_frameCb);
             }
         };
 
@@ -103,10 +191,9 @@ internal sealed class SmoothReaderCanvas : Control
             {
                 _scrollDragging = false;
                 Capture = false;
-                var nearBar = _contentHeight > Height && e.X >= Width - 22;
-                _hoverScroll = nearBar;
-                Cursor = nearBar ? Cursors.Hand : Cursors.Default;
-                Invalidate();
+                _hoverScroll = TryGetScrollbarMetrics(out var m) && e.X >= m.BarHitLeft;
+                Cursor = _hoverScroll ? Cursors.Hand : Cursors.Default;
+                FrameScheduler.Subscribe(_frameCb);
                 return;
             }
 
@@ -123,11 +210,224 @@ internal sealed class SmoothReaderCanvas : Control
             {
                 _hoverScroll = false;
                 Cursor = Cursors.Default;
-                Invalidate();
+                FrameScheduler.Subscribe(_frameCb);
             }
         };
 
-        SizeChanged += (_, _) => RebuildLayout();
+        KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape)
+            {
+                BeginClose();
+            }
+            else if (e.Control && e.KeyCode == Keys.C && !string.IsNullOrWhiteSpace(_lastTranslatedText))
+            {
+                try { Clipboard.SetDataObject(_lastTranslatedText, copy: true, retryTimes: 4, retryDelay: 20); } catch { }
+            }
+        };
+
+        Deactivate += (_, _) => BeginClose();
+
+        Shown += async (_, _) =>
+        {
+            Activate();
+            RenderFrame();
+            FrameScheduler.Subscribe(_frameCb);
+            await TranslateNowAsync();
+        };
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW;
+            return cp;
+        }
+    }
+
+    private bool OnFrame(float dt)
+    {
+        if (IsDisposed || !IsHandleCreated) return false;
+
+        _orbitAngle += dt * 3.8f;
+        _pulsePhase += dt * 4.5f;
+
+        var scaleMoving = _scaleSpring.Step(dt, 0.002f);
+        var wMoving = _widthSpring.Step(dt, 0.25f);
+        var hMoving = _heightSpring.Step(dt, 0.25f);
+        var rMoving = _radiusSpring.Step(dt, 0.1f);
+        var cxMoving = _cxSpring.Step(dt, 0.25f);
+        var cyMoving = _cySpring.Step(dt, 0.25f);
+
+        if (_closing)
+        {
+            _alphaT = Math.Max(0f, _alphaT - dt * 7.5f);
+            if (_alphaT <= 0.01f)
+            {
+                Close();
+                return false;
+            }
+        }
+        else if (_alphaT < 1f)
+        {
+            _alphaT = Math.Min(1f, _alphaT + dt * 8.5f);
+        }
+
+        if (_hasTranslation && _textRevealT < 1f)
+        {
+            _textRevealT = Math.Min(1f, _textRevealT + dt * 5.2f);
+        }
+
+        var maxScroll = Math.Max(0, _contentHeight - (int)MathF.Round(_heightSpring.Value));
+        _scrollOffsetF = Math.Clamp(_scrollOffsetF, 0, maxScroll);
+        _targetScrollOffset = _scrollOffsetF;
+
+        var barTarget = (_hoverScroll || _scrollDragging) ? 1f : 0f;
+        var barDiff = MathF.Abs(barTarget - _scrollBarHoverT);
+        _scrollBarHoverT = barDiff > 0.008f ? AnimMath.Damp(_scrollBarHoverT, barTarget, 18f, dt) : barTarget;
+
+        RenderFrame();
+
+        // Keep running while loading (orb spins), closing, or any spring is settling
+        var anyMoving = !_hasTranslation || _closing || _alphaT < 1f || (_hasTranslation && _textRevealT < 1f)
+            || scaleMoving || wMoving || hMoving || rMoving || cxMoving || cyMoving
+            || barDiff > 0.008f;
+
+        return anyMoving;
+    }
+
+    private void RenderFrame()
+    {
+        if (!IsHandleCreated) return;
+
+        if (_backBmp is null || _backBmp.Width != Width || _backBmp.Height != Height)
+        {
+            _backG?.Dispose();
+            _backBmp?.Dispose();
+            _backBmp = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
+            _backG = Graphics.FromImage(_backBmp);
+        }
+
+        var g = _backG!;
+        g.Clear(Color.Transparent);
+
+        var curW = Math.Max(24f, _widthSpring.Value * _scaleSpring.Value);
+        var curH = Math.Max(24f, _heightSpring.Value * _scaleSpring.Value);
+        var radius = Math.Clamp(_radiusSpring.Value * _scaleSpring.Value, 6f, Math.Min(curW, curH) / 2f);
+        var cx = _cxSpring.Value;
+        var cy = _cySpring.Value;
+        var cardRect = new RectangleF(cx - curW / 2f, cy - curH / 2f, curW, curH);
+
+        var expandProgress = _hasTranslation
+            ? Math.Clamp((curW - OrbSize) / Math.Max(1f, _widthSpring.Target - OrbSize), 0f, 1f)
+            : 0f;
+
+        var borderCol = ColorLerp.Lerp(AuroraCyan, BorderIdle, expandProgress);
+        LayeredRenderer.DrawSoftShadowAndSurface(g, cardRect, radius, BodyBg, borderCol, 1.3f);
+
+        // Rotating Aurora shimmer ring (brighter in orb state, subtle in card state)
+        using (var shimmerPath = VectorIcons.CreateRoundedRect(cardRect, radius))
+        {
+            var ringAlpha = (int)(185 - expandProgress * 95);
+            var angle = (_orbitAngle * 55f) % 360f;
+            using var gradBrush = new LinearGradientBrush(
+                cardRect,
+                Color.FromArgb(ringAlpha, AuroraIndigo),
+                Color.FromArgb(ringAlpha, AuroraCoral),
+                angle);
+            using var gradPen = new Pen(gradBrush, 1.55f - expandProgress * 0.45f);
+            g.DrawPath(gradPen, shimmerPath);
+        }
+
+        // Loading Orb: Prettier luminous center star + 3 smaller orbiting stars
+        var starAlpha = _hasTranslation ? (int)((1f - Math.Clamp(expandProgress * 1.4f, 0f, 1f)) * 255f) : 255;
+        if (starAlpha > 4)
+        {
+            var s = _scaleSpring.Value * 1.42f;
+            VectorIcons.DrawOrbitingStarCluster(
+                g,
+                cx,
+                cy,
+                _orbitAngle,
+                Color.FromArgb(starAlpha, AuroraCyan),
+                Color.FromArgb(starAlpha, AuroraCoral),
+                Color.FromArgb(starAlpha, 165, 180, 252),
+                scale: s);
+        }
+
+        // Translated Text Content (clipped to rounded card)
+        if (_hasTranslation && _textRevealT > 0.02f && curW > 90f && curH > 45f)
+        {
+            using var clipPath = VectorIcons.CreateRoundedRect(cardRect, radius);
+            var prevClip = g.Clip;
+            g.SetClip(clipPath);
+
+            var textAlpha = (int)(Math.Clamp(_textRevealT, 0f, 1f) * 255f);
+            var fg = Color.FromArgb(textAlpha, _isError ? TextError : TextNormal);
+            using var brush = new SolidBrush(fg);
+            using var sf = CreateReaderStringFormat();
+
+            const float padX = 28f;
+            var textW = Math.Max(40f, cardRect.Width - padX * 2f - 10f);
+            var extraY = (_isCompactWord && _contentHeight < cardRect.Height)
+                ? (cardRect.Height - _contentHeight) / 2f
+                : 0f;
+
+            foreach (var (line, y, h) in _layoutLines)
+            {
+                var drawY = cardRect.Y + y - _scrollOffsetF + extraY;
+                if (drawY + h < cardRect.Y || drawY > cardRect.Bottom) continue;
+
+                var lineRect = new RectangleF(cardRect.X + padX, drawY, textW, h + 2f);
+                g.DrawString(line, _activeFont, brush, lineRect, sf);
+            }
+
+            if (TryGetScrollbarMetrics(out var metrics))
+            {
+                var barW = 4.5f + _scrollBarHoverT * 2.5f;
+                var barX = cardRect.Right - barW - 7f;
+                var barCol = ColorLerp.Lerp(
+                    Color.FromArgb((int)(textAlpha * 0.55f), 72, 78, 108),
+                    Color.FromArgb(textAlpha, 148, 163, 232),
+                    _scrollBarHoverT);
+
+                using var barPath = VectorIcons.CreateRoundedRect(new RectangleF(barX, metrics.ThumbY, barW, metrics.ThumbH), barW / 2f);
+                using var barBrush = new SolidBrush(barCol);
+                g.FillPath(barBrush, barPath);
+            }
+
+            g.Clip = prevClip;
+        }
+
+        var masterAlpha = (byte)Math.Clamp((int)(_alphaT * 255f), 0, 255);
+        LayeredRenderer.ApplyBitmap(this, _backBmp, masterAlpha);
+    }
+
+    private StringFormat CreateReaderStringFormat()
+    {
+        var sf = new StringFormat(StringFormatFlags.NoWrap)
+        {
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.None
+        };
+
+        if (_isCompactWord && !_isError && _layoutLines.Count <= 2)
+        {
+            sf.Alignment = StringAlignment.Center;
+            if (_isRtl) sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+        }
+        else if (_isRtl)
+        {
+            sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+            sf.Alignment = StringAlignment.Near; // Near = Right in RTL
+        }
+        else
+        {
+            sf.Alignment = StringAlignment.Near;
+        }
+        return sf;
     }
 
     private static Font CreateBestReaderFont(bool isArabic, float fontSize, bool bold)
@@ -148,54 +448,30 @@ internal sealed class SmoothReaderCanvas : Control
         return new Font("Segoe UI", fontSize, style);
     }
 
-    public void SetContent(string text, bool isRtl, bool isError, bool isCompactWord, float fontSize = 13F)
-    {
-        _text = text;
-        _isRtl = isRtl;
-        _isError = isError;
-        _isCompactWord = isCompactWord;
-        _scrollOffset = 0;
-
-        _activeFont.Dispose();
-        _activeFont = CreateBestReaderFont(
-            isRtl || GeminiTranslator.ContainsArabic(text),
-            isCompactWord && !isError ? 17.5F : fontSize,
-            isCompactWord && !isError);
-
-        RebuildLayout();
-        Invalidate();
-    }
-
-    public int MeasureIdealHeightForWidth(int targetWidth)
-    {
-        if (Width != targetWidth)
-        {
-            Width = targetWidth;
-        }
-        RebuildLayout();
-        return _contentHeight;
-    }
-
-    private void RebuildLayout()
+    private int MeasureAndBuildLayout(int cardWidth)
     {
         _layoutLines.Clear();
-        if (string.IsNullOrEmpty(_text) || Width <= 40)
-        {
-            _contentHeight = 48;
-            return;
-        }
+        _layoutWidth = cardWidth;
 
-        var usableWidth = Math.Max(80, Width - Padding.Left - Padding.Right - 10);
-        using var g = CreateGraphics();
-        var baseLineH = _activeFont.GetHeight(g);
-        var stepH = baseLineH * 1.48f;
-        float y = Padding.Top;
+        const float padX = 28f;
+        const float padY = 22f;
+        var availW = Math.Max(80f, cardWidth - padX * 2f - 10f);
 
-        var paragraphs = _text.Replace("\r\n", "\n").Split('\n');
+        using var tmpBmp = new Bitmap(1, 1, PixelFormat.Format32bppPArgb);
+        using var g = Graphics.FromImage(tmpBmp);
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        using var sf = CreateReaderStringFormat();
+
+        var lineH = _activeFont.GetHeight(g);
+        var stepH = MathF.Ceiling(lineH * 1.28f);
+        var y = padY;
+
+        var paragraphs = _displayText.Replace("\r", "").Split('\n');
         foreach (var para in paragraphs)
         {
             if (string.IsNullOrWhiteSpace(para))
             {
+                _layoutLines.Add((string.Empty, y, stepH * 0.55f));
                 y += stepH * 0.55f;
                 continue;
             }
@@ -206,14 +482,8 @@ internal sealed class SmoothReaderCanvas : Control
             foreach (var word in words)
             {
                 var candidate = string.IsNullOrEmpty(currentLine) ? word : $"{currentLine} {word}";
-                var measured = TextRenderer.MeasureText(
-                    g,
-                    candidate,
-                    _activeFont,
-                    new Size(int.MaxValue, int.MaxValue),
-                    TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-
-                if (measured.Width > usableWidth && !string.IsNullOrEmpty(currentLine))
+                var w = g.MeasureString(candidate, _activeFont, 10000, sf).Width;
+                if (w > availW && !string.IsNullOrEmpty(currentLine))
                 {
                     _layoutLines.Add((currentLine, y, stepH));
                     y += stepH;
@@ -231,259 +501,11 @@ internal sealed class SmoothReaderCanvas : Control
                 y += stepH;
             }
 
-            y += 8f;
+            y += 7f;
         }
 
-        _contentHeight = (int)Math.Ceiling(y - 8f + Padding.Bottom);
-        _scrollOffset = Math.Clamp(_scrollOffset, 0, Math.Max(0, _contentHeight - Height));
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-        // Subtle 1px dark border around pure card
-        using (var borderPen = new Pen(Color.FromArgb(52, 57, 82), 1f))
-        {
-            g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
-        }
-
-        var fg = _isError ? Color.FromArgb(248, 113, 113) : Color.FromArgb(242, 244, 250);
-        var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter;
-        if (_isCompactWord && !_isError && _layoutLines.Count <= 2)
-        {
-            flags |= TextFormatFlags.HorizontalCenter;
-        }
-        else if (_isRtl)
-        {
-            flags |= TextFormatFlags.Right | TextFormatFlags.RightToLeft;
-        }
-        else
-        {
-            flags |= TextFormatFlags.Left;
-        }
-
-        var extraY = (_isCompactWord && _contentHeight < Height) ? (Height - _contentHeight) / 2f : 0f;
-
-        foreach (var (line, y, h) in _layoutLines)
-        {
-            var drawY = y - _scrollOffset + extraY;
-            if (drawY + h < 0 || drawY > Height) continue;
-
-            var rect = new Rectangle(Padding.Left, (int)drawY, Width - Padding.Left - Padding.Right - 8, (int)Math.Ceiling(h));
-            TextRenderer.DrawText(g, line, _activeFont, rect, fg, flags);
-        }
-
-        // Sleek rounded pill scrollbar when overflowing
-        if (TryGetScrollbarMetrics(out var metrics))
-        {
-            var active = _hoverScroll || _scrollDragging;
-            var barW = active ? 6.5f : 4.5f;
-            var barX = Width - barW - 6f;
-
-            using var barPath = VectorIcons.CreateRoundedRect(new RectangleF(barX, metrics.ThumbY, barW, metrics.ThumbH), barW / 2f);
-            using var barBrush = new SolidBrush(active ? Color.FromArgb(140, 155, 220) : Color.FromArgb(72, 78, 108));
-            g.FillPath(barBrush, barPath);
-        }
-    }
-
-    private readonly record struct ScrollbarMetrics(float TrackTop, float TrackH, float ThumbY, float ThumbH, int MaxScroll);
-
-    private bool TryGetScrollbarMetrics(out ScrollbarMetrics metrics)
-    {
-        if (_contentHeight <= Height)
-        {
-            metrics = default;
-            return false;
-        }
-
-        const float trackTop = 8f;
-        var trackH = Math.Max(28f, Height - 16f);
-        var thumbH = Math.Max(28f, trackH * ((float)Height / _contentHeight));
-        var maxScroll = _contentHeight - Height;
-        var scrollRatio = maxScroll > 0 ? (float)_scrollOffset / maxScroll : 0f;
-        var thumbY = trackTop + scrollRatio * (trackH - thumbH);
-        metrics = new ScrollbarMetrics(trackTop, trackH, thumbY, thumbH, maxScroll);
-        return true;
-    }
-
-    private void ScrollToThumbY(float targetThumbY, ScrollbarMetrics metrics)
-    {
-        var usableTrack = Math.Max(1f, metrics.TrackH - metrics.ThumbH);
-        var clampedThumbY = Math.Clamp(targetThumbY, metrics.TrackTop, metrics.TrackTop + usableTrack);
-        var ratio = (clampedThumbY - metrics.TrackTop) / usableTrack;
-        _scrollOffset = Math.Clamp((int)Math.Round(ratio * metrics.MaxScroll), 0, metrics.MaxScroll);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing) _activeFont.Dispose();
-        base.Dispose(disposing);
-    }
-}
-
-public sealed class SmartReaderPopup : Form
-{
-    private static readonly Color BodyBg = Color.FromArgb(22, 24, 34);
-
-    private readonly GeminiTranslator _translator;
-    private readonly string _sourceText;
-    private readonly TranslationStyle _style;
-    private readonly string _targetLanguage;
-    private readonly string _apiKey;
-    private readonly string _model;
-
-    private readonly System.Windows.Forms.Timer _animTimer;
-    private readonly SmoothReaderCanvas _canvas;
-
-    private string _lastTranslatedText = string.Empty;
-    private bool _closing;
-    private bool _readyForDeactivate;
-    private readonly Point _anchorCursor;
-    private readonly Rectangle _initialBounds;
-    private int _targetWidth;
-    private int _targetHeight;
-
-    public SmartReaderPopup(
-        Point cursorPos,
-        string sourceText,
-        TranslationStyle initialStyle,
-        string initialLanguage,
-        GeminiTranslator translator,
-        string apiKey,
-        string model)
-    {
-        _anchorCursor = cursorPos;
-        _sourceText = sourceText;
-        _style = initialStyle == TranslationStyle.AskPopup ? TranslationStyle.Casual : initialStyle;
-        _targetLanguage = initialLanguage;
-        _translator = translator;
-        _apiKey = apiKey;
-        _model = model;
-
-        var (w, h) = sourceText.Length switch
-        {
-            <= 35 => (280, 90),
-            <= 240 => (440, 160),
-            <= 600 => (540, 280),
-            _ => (650, 420)
-        };
-        _targetWidth = w;
-        _targetHeight = h;
-
-        FormBorderStyle = FormBorderStyle.None;
-        StartPosition = FormStartPosition.Manual;
-        ShowInTaskbar = false;
-        TopMost = true;
-        DoubleBuffered = true;
-        KeyPreview = true;
-        BackColor = BodyBg;
-        Size = new Size(w, h);
-        Opacity = 0;
-
-        try
-        {
-            if (Environment.ProcessPath is { } exe)
-            {
-                Icon = Icon.ExtractAssociatedIcon(exe);
-            }
-        }
-        catch { }
-
-        var screen = Screen.FromPoint(cursorPos).WorkingArea;
-        var x = Math.Clamp(cursorPos.X - w / 2, screen.Left + 14, screen.Right - w - 14);
-        var y = Math.Clamp(cursorPos.Y + 14, screen.Top + 14, screen.Bottom - h - 14);
-        Location = new Point(x, y);
-        _initialBounds = new Rectangle(x, y, w, h);
-
-        // Pure, distraction-free translation card (no header, no footer buttons)
-        _canvas = new SmoothReaderCanvas
-        {
-            Dock = DockStyle.Fill,
-            BackColor = BodyBg
-        };
-        _canvas.SetContent("✦", isRtl: false, isError: false, isCompactWord: true);
-        Controls.Add(_canvas);
-
-        _animTimer = new System.Windows.Forms.Timer { Interval = 8 }; // 120fps
-        _animTimer.Tick += (_, _) =>
-        {
-            if (!_closing && Opacity < 0.98)
-            {
-                Opacity = Math.Min(0.98, Opacity + 0.10);
-            }
-            else if (_closing)
-            {
-                Opacity = Math.Max(0, Opacity - 0.14);
-                if (Opacity <= 0.02)
-                {
-                    _animTimer.Stop();
-                    Close();
-                    return;
-                }
-            }
-
-            if (Width != _targetWidth || Height != _targetHeight)
-            {
-                var nw = Width + (int)Math.Round((_targetWidth - Width) * 0.24);
-                var nh = Height + (int)Math.Round((_targetHeight - Height) * 0.24);
-                if (Math.Abs(_targetWidth - nw) <= 2) nw = _targetWidth;
-                if (Math.Abs(_targetHeight - nh) <= 2) nh = _targetHeight;
-                Size = new Size(nw, nh);
-
-                // Keep card inside working area so it never overlaps the taskbar.
-                var wa = Screen.FromControl(this).WorkingArea;
-                if (Bottom > wa.Bottom - 8) Top = Math.Max(wa.Top + 8, wa.Bottom - Height - 8);
-                if (Right > wa.Right - 8) Left = Math.Max(wa.Left + 8, wa.Right - Width - 8);
-            }
-        };
-
-        KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.Escape)
-            {
-                BeginClose();
-            }
-            else if (e.Control && e.KeyCode == Keys.C && !string.IsNullOrWhiteSpace(_lastTranslatedText))
-            {
-                try { Clipboard.SetDataObject(_lastTranslatedText, copy: true, retryTimes: 4, retryDelay: 20); } catch { }
-            }
-        };
-
-        // Clicking anywhere outside with the mouse dismisses smoothly!
-        Deactivate += (_, _) =>
-        {
-            if (_readyForDeactivate)
-            {
-                BeginClose();
-            }
-        };
-
-        Shown += async (_, _) =>
-        {
-            var translateTask = TranslateNowAsync();
-            var orb = new MorphOrbForm(_initialBounds, () =>
-            {
-                if (!IsDisposed)
-                {
-                    Opacity = 0.98;
-                    Activate();
-                    _readyForDeactivate = true;
-                    _animTimer.Start();
-                }
-            });
-            orb.StartMorph();
-            await translateTask;
-        };
-    }
-
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        NativeMethods.EnableDarkTitleBar(Handle);
-        NativeMethods.EnableRoundedCorners(Handle);
+        _contentHeight = (int)Math.Ceiling(y - 7f + padY);
+        return _contentHeight;
     }
 
     private async Task TranslateNowAsync()
@@ -500,55 +522,131 @@ public sealed class SmartReaderPopup : Form
 
             if (IsDisposed) return;
             _lastTranslatedText = translated;
+            _displayText = translated;
+            _isError = false;
+            _isRtl = _targetLanguage.Equals("Arabic", StringComparison.OrdinalIgnoreCase) || GeminiTranslator.ContainsArabic(translated);
+            _isCompactWord = _sourceText.Length <= 35 && translated.Length <= 45 && !translated.Contains('\n');
 
-            var isRtl = _targetLanguage.Equals("Arabic", StringComparison.OrdinalIgnoreCase) || GeminiTranslator.ContainsArabic(translated);
-            var isCompact = _sourceText.Length <= 35 && translated.Length <= 45 && !translated.Contains('\n');
-            var fontSize = translated.Length switch
+            var fontSize = _isCompactWord switch
             {
-                <= 120 => 13.5F,
-                <= 450 => 13.0F,
-                _ => 12.8F
+                true => 21.0F,
+                false => translated.Length switch
+                {
+                    <= 120 => 18.5F,
+                    <= 450 => 17.5F,
+                    _ => 16.5F
+                }
             };
-            _canvas.SetContent(translated, isRtl: isRtl, isError: false, isCompactWord: isCompact, fontSize: fontSize);
+            _activeFont.Dispose();
+            _activeFont = CreateBestReaderFont(_isRtl, fontSize, bold: _isCompactWord);
 
             var idealW = translated.Length switch
             {
-                <= 25 => 270,
-                <= 70 => 390,
-                <= 240 => 500,
-                <= 550 => 620,
-                _ => 740
+                <= 25 => 330,
+                <= 70 => 460,
+                <= 240 => 580,
+                <= 550 => 700,
+                _ => 780
             };
-            var contentH = _canvas.MeasureIdealHeightForWidth(idealW);
-            var screen = Screen.FromPoint(_anchorCursor).WorkingArea;
-            var maxH = Math.Min(640, screen.Height - 36);
-            var totalH = Math.Clamp(contentH + 6, 72, maxH);
+            idealW = Math.Min(idealW, _screenArea.Width - 28);
+            var contentH = MeasureAndBuildLayout(idealW);
+            var maxH = Math.Min(660, _screenArea.Height - 36);
+            var totalH = Math.Clamp(contentH + 6, 84, maxH);
 
-            _targetWidth = Math.Min(idealW, screen.Width - 28);
-            _targetHeight = totalH;
+            ExpandToTarget(idealW, totalH);
         }
         catch (Exception ex)
         {
             if (IsDisposed) return;
-            _canvas.SetContent(ex.Message, isRtl: false, isError: true, isCompactWord: false);
-            _targetWidth = 420;
-            _targetHeight = 120;
+            _displayText = ex.Message;
+            _isError = true;
+            _isRtl = false;
+            _isCompactWord = false;
+            _activeFont.Dispose();
+            _activeFont = CreateBestReaderFont(false, 15.0F, bold: false);
+
+            var idealW = 420;
+            var contentH = MeasureAndBuildLayout(idealW);
+            var totalH = Math.Clamp(contentH + 4, 96, 300);
+            ExpandToTarget(idealW, totalH);
         }
+    }
+
+    private void ExpandToTarget(int targetW, int targetH)
+    {
+        _hasTranslation = true;
+        _textRevealT = 0f;
+        _scrollOffsetF = 0f;
+        _targetScrollOffset = 0f;
+
+        // Compute ideal screen-clamped card position, then convert to local window coordinates
+        var screenX = Math.Clamp(_anchorCursor.X - targetW / 2, _screenArea.Left + 14, _screenArea.Right - targetW - 14);
+        var screenY = Math.Clamp(_anchorCursor.Y + 14, _screenArea.Top + 14, _screenArea.Bottom - targetH - 14);
+
+        var targetCx = Math.Clamp((screenX + targetW / 2f) - Left, Pad + targetW / 2f - 10f, Width - Pad - targetW / 2f + 10f);
+        var targetCy = Math.Clamp((screenY + targetH / 2f) - Top, Pad + targetH / 2f - 10f, Height - Pad - targetH / 2f + 10f);
+
+        _widthSpring.Target = targetW;
+        _heightSpring.Target = targetH;
+        _radiusSpring.Target = 16f;
+        _cxSpring.Target = targetCx;
+        _cySpring.Target = targetCy;
+
+        if (IsHandleCreated) FrameScheduler.Subscribe(_frameCb);
+    }
+
+    private readonly record struct ScrollbarMetrics(float CardTop, float CardBottom, float BarHitLeft, float TrackTop, float TrackH, float ThumbY, float ThumbH, int MaxScroll);
+
+    private bool TryGetScrollbarMetrics(out ScrollbarMetrics metrics)
+    {
+        var curH = _heightSpring.Value;
+        var curW = _widthSpring.Value;
+        if (!_hasTranslation || _contentHeight <= curH)
+        {
+            metrics = default;
+            return false;
+        }
+
+        var cardTop = _cySpring.Value - curH / 2f;
+        var cardRight = _cxSpring.Value + curW / 2f;
+        var trackTop = cardTop + 10f;
+        var trackH = Math.Max(28f, curH - 20f);
+        var thumbH = Math.Max(28f, trackH * (curH / _contentHeight));
+        var maxScroll = Math.Max(1, _contentHeight - (int)MathF.Round(curH));
+        var scrollRatio = Math.Clamp(_scrollOffsetF / maxScroll, 0f, 1f);
+        var thumbY = trackTop + scrollRatio * (trackH - thumbH);
+
+        metrics = new ScrollbarMetrics(cardTop, cardTop + curH, cardRight - 24f, trackTop, trackH, thumbY, thumbH, maxScroll);
+        return true;
+    }
+
+    private void ScrollToThumbY(float targetThumbY, ScrollbarMetrics metrics)
+    {
+        var usableTrack = Math.Max(1f, metrics.TrackH - metrics.ThumbH);
+        var clampedThumbY = Math.Clamp(targetThumbY, metrics.TrackTop, metrics.TrackTop + usableTrack);
+        var ratio = (clampedThumbY - metrics.TrackTop) / usableTrack;
+        var next = Math.Clamp((int)Math.Round(ratio * metrics.MaxScroll), 0, metrics.MaxScroll);
+        _scrollOffsetF = next;
+        _targetScrollOffset = next;
     }
 
     private void BeginClose()
     {
         if (_closing) return;
         _closing = true;
-        if (!_animTimer.Enabled)
-        {
-            _animTimer.Start();
-        }
+        _scaleSpring.Target = 0.84f;
+        if (IsHandleCreated) FrameScheduler.Subscribe(_frameCb);
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _animTimer.Dispose();
+        if (disposing)
+        {
+            FrameScheduler.Unsubscribe(_frameCb);
+            _activeFont.Dispose();
+            _backG?.Dispose();
+            _backBmp?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

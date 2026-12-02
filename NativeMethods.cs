@@ -186,6 +186,9 @@ internal static class NativeMethods
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int attrValue, int attrSize);
 
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmFlush();
+
     [DllImport("winmm.dll")]
     public static extern uint timeBeginPeriod(uint uPeriod);
 

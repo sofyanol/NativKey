@@ -24,8 +24,9 @@ When modifying C# source files, always rebuild and restart the local app so the 
 4. Relaunch `dist\QuickTranslateAI.exe` for the user to test.
 
 ## 3. Auto-Updater & Versioning
-- `AutoUpdater.cs` checks `https://api.github.com/repos/sofyanol/NativKey/releases/latest`.
+- `AutoUpdater.cs` checks `https://api.github.com/repos/sofyanol/NativKey/releases/latest` on startup (5s) and every 1 hour, updating silently via `--silent`.
 - When the user approves publishing a new release:
-  - Ensure `<Version>` in `QuickTranslateAI.csproj` matches the GitHub Release tag (e.g. `2.9.0` for `v2.9.0`).
+  - Ensure `<Version>` in `QuickTranslateAI.csproj` and `installer\QuickTranslateAI-Setup.csproj` matches the GitHub Release tag (e.g. `2.9.0` for `v2.9.0`).
   - Rebuild `dist-standalone\QuickTranslateAI.exe` and `dist-setup\QuickTranslateAI-Setup.exe`.
-  - Push to GitHub and attach both `.exe` files to the GitHub Release so existing users (v2.9.0+) receive the update automatically.
+  - Push to GitHub and attach **only `QuickTranslateAI-Setup.exe`** to the GitHub Release (one `.exe` only so downloaders are never confused).
+  - Update `winget\manifests\s\sofyanol\NativKey\<Version>\` with the new SHA256 and submit a PR to `microsoft/winget-pkgs` for UniGetUI/WinGet discovery.

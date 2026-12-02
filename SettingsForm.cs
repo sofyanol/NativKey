@@ -26,7 +26,7 @@ public sealed class SettingsForm : Form
 
     private readonly AppSettings _settings;
     private readonly GeminiTranslator _translator = new();
-    private readonly System.Windows.Forms.Timer _animTimer;
+    private readonly Func<float, bool> _frameCb;
     private readonly Panel _headerPanel;
     private float _starPhase;
 
@@ -48,7 +48,7 @@ public sealed class SettingsForm : Form
     {
         _settings = settings;
 
-        Text = "QuickTranslate AI — Settings";
+        Text = "NativKey — Settings";
         ClientSize = new Size(640, 766);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -84,21 +84,22 @@ public sealed class SettingsForm : Form
             e.Graphics.DrawLine(pen, 0, _headerPanel.Height - 1, _headerPanel.Width, _headerPanel.Height - 1);
         };
 
-        _animTimer = new System.Windows.Forms.Timer { Interval = 8 }; // 120fps
-        _animTimer.Tick += (_, _) =>
+        _frameCb = dt =>
         {
+            if (IsDisposed || !IsHandleCreated) return false;
             if (Opacity < 1.0)
             {
-                Opacity = Math.Min(1.0, Opacity + 0.08);
+                Opacity = Math.Min(1.0, Opacity + dt * 7.5);
             }
-            _starPhase += 0.055f;
+            _starPhase += dt * 4.5f;
             _headerPanel.Invalidate(new Rectangle(16, 10, 34, 34));
+            return true;
         };
-        Shown += (_, _) => _animTimer.Start();
+        Shown += (_, _) => FrameScheduler.Subscribe(_frameCb);
 
         var titleLbl = new Label
         {
-            Text = "QuickTranslate AI",
+            Text = "NativKey",
             Font = new Font("Segoe UI", 12.2F, FontStyle.Bold),
             ForeColor = TextPrimary,
             Dock = DockStyle.Top,
@@ -495,7 +496,7 @@ public sealed class SettingsForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _animTimer.Dispose();
+        if (disposing) FrameScheduler.Unsubscribe(_frameCb);
         base.Dispose(disposing);
     }
 }

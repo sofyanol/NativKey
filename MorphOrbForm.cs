@@ -1,10 +1,11 @@
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 
 namespace QuickTranslateAI;
 
 /// <summary>
-/// 120fps layered window that pops in as a small glowing Aurora star orb (circle)
+/// VSync-locked layered window that pops in as a glowing Aurora star orb
 /// and smoothly morphs/expands into the target card dimensions.
 /// </summary>
 public sealed class MorphOrbForm : Form
@@ -19,8 +20,10 @@ public sealed class MorphOrbForm : Form
 
     private readonly Rectangle _targetCardBounds;
     private readonly Action _onMorphComplete;
-    private readonly System.Windows.Forms.Timer _animTimer;
-    private readonly DateTime _startTime;
+    private readonly Stopwatch _sw = new();
+    private readonly Func<float, bool> _frameCb;
+    private Bitmap? _backBmp;
+    private Graphics? _backG;
     private float _starPhase;
     private bool _finished;
 
@@ -37,9 +40,7 @@ public sealed class MorphOrbForm : Form
         Location = new Point(targetCardBounds.X - ShadowPad, targetCardBounds.Y - ShadowPad);
         Size = new Size(targetCardBounds.Width + ShadowPad * 2, targetCardBounds.Height + ShadowPad * 2);
 
-        _startTime = DateTime.UtcNow;
-        _animTimer = new System.Windows.Forms.Timer { Interval = 8 }; // 120fps
-        _animTimer.Tick += OnTick;
+        _frameCb = OnFrame;
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -56,42 +57,54 @@ public sealed class MorphOrbForm : Form
 
     public void StartMorph()
     {
+        _sw.Restart();
         Show();
         RenderFrame(0f);
-        _animTimer.Start();
+        FrameScheduler.Subscribe(_frameCb);
     }
 
-    private void OnTick(object? sender, EventArgs e)
+    private bool OnFrame(float dt)
     {
-        _starPhase += 0.12f;
-        var elapsed = (float)(DateTime.UtcNow - _startTime).TotalMilliseconds;
+        if (IsDisposed || !IsHandleCreated) return false;
 
-        // 0..320ms: 0..100ms orb pop-in, 100..320ms orb-to-card morph
-        const float totalMs = 310f;
+        _starPhase += dt * 9.5f;
+        var elapsed = (float)_sw.Elapsed.TotalMilliseconds;
+
+        const float totalMs = 280f;
         var p = Math.Clamp(elapsed / totalMs, 0f, 1f);
         RenderFrame(p);
 
         if (p >= 1f && !_finished)
         {
             _finished = true;
-            _animTimer.Stop();
             _onMorphComplete();
             Close();
+            return false;
         }
+        return true;
     }
 
     private void RenderFrame(float p)
     {
         if (!IsHandleCreated) return;
 
-        // Phase A (0..0.32): Small glowing circle pops in & rises slightly
-        // Phase B (0.32..1.0): Circle smoothly expands into full card bounds
-        float morphT = p <= 0.32f ? 0f : Math.Clamp((p - 0.32f) / 0.68f, 0f, 1f);
-        float easeMorph = 1f - MathF.Pow(1f - morphT, 3f);
+        if (_backBmp is null || _backBmp.Width != Width || _backBmp.Height != Height)
+        {
+            _backG?.Dispose();
+            _backBmp?.Dispose();
+            _backBmp = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
+            _backG = Graphics.FromImage(_backBmp);
+        }
 
-        float popT = Math.Clamp(p / 0.32f, 0f, 1f);
-        float easePop = 1f - MathF.Pow(1f - popT, 3f);
-        float orbScale = p <= 0.32f ? (0.45f + 0.55f * easePop) : 1f;
+        var g = _backG!;
+        g.Clear(Color.Transparent);
+
+        float morphT = p <= 0.30f ? 0f : Math.Clamp((p - 0.30f) / 0.70f, 0f, 1f);
+        float easeMorph = AnimMath.EaseOutQuint(morphT);
+
+        float popT = Math.Clamp(p / 0.30f, 0f, 1f);
+        float easePop = AnimMath.EaseOutCubic(popT);
+        float orbScale = p <= 0.30f ? (0.42f + 0.58f * AnimMath.EaseOutBack(popT, 1.15f)) : 1f;
 
         float curW = (OrbSize * orbScale) + (_targetCardBounds.Width - OrbSize) * easeMorph;
         float curH = (OrbSize * orbScale) + (_targetCardBounds.Height - OrbSize) * easeMorph;
@@ -103,13 +116,9 @@ public sealed class MorphOrbForm : Form
 
         byte alpha = (byte)Math.Clamp((int)(easePop * 255f), 0, 255);
 
-        using var bmp = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
-        using var g = Graphics.FromImage(bmp);
-
         var borderCol = ColorLerp.Lerp(AuroraCyan, Color.FromArgb(70, 76, 106), easeMorph);
         LayeredRenderer.DrawSoftShadowAndSurface(g, rect, radius, SurfaceBg, borderCol, 1.4f);
 
-        // Glowing aurora ring during orb/morph phase
         using (var path = VectorIcons.CreateRoundedRect(rect, radius))
         {
             var angle = (_starPhase * 40f) % 360f;
@@ -118,7 +127,6 @@ public sealed class MorphOrbForm : Form
             g.DrawPath(pen, path);
         }
 
-        // Twinkling star inside orb that fades out as card opens
         if (easeMorph < 0.85f)
         {
             var starAlpha = (int)((1f - easeMorph / 0.85f) * 255f);
@@ -126,12 +134,17 @@ public sealed class MorphOrbForm : Form
             VectorIcons.DrawFourPointStar(g, cx + 6f, cy - 6f, 3.8f * orbScale, Color.FromArgb(starAlpha, AuroraCoral));
         }
 
-        LayeredRenderer.ApplyBitmap(this, bmp, alpha);
+        LayeredRenderer.ApplyBitmap(this, _backBmp, alpha);
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _animTimer.Dispose();
+        if (disposing)
+        {
+            FrameScheduler.Unsubscribe(_frameCb);
+            _backG?.Dispose();
+            _backBmp?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

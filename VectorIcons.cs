@@ -22,32 +22,96 @@ internal static class VectorIcons
         return path;
     }
 
+    /// <summary>
+    /// Creates a graceful 4-point AI sparkle path using smooth cubic Bezier curves.
+    /// </summary>
+    public static GraphicsPath CreateSparklePath(float cx, float cy, float radius)
+    {
+        var path = new GraphicsPath();
+        var r = Math.Max(1f, radius);
+        var c = r * 0.17f;
+
+        var top = new PointF(cx, cy - r);
+        var right = new PointF(cx + r, cy);
+        var bottom = new PointF(cx, cy + r);
+        var left = new PointF(cx - r, cy);
+
+        path.AddBezier(top, new PointF(cx + c, cy - c), new PointF(cx + c, cy - c), right);
+        path.AddBezier(right, new PointF(cx + c, cy + c), new PointF(cx + c, cy + c), bottom);
+        path.AddBezier(bottom, new PointF(cx - c, cy + c), new PointF(cx - c, cy + c), left);
+        path.AddBezier(left, new PointF(cx - c, cy - c), new PointF(cx - c, cy - c), top);
+        path.CloseFigure();
+        return path;
+    }
+
     public static void DrawFourPointStar(Graphics g, float cx, float cy, float outerRadius, Color color)
     {
-        var inner = outerRadius * 0.28f;
-        var pts = new PointF[8];
-        for (var i = 0; i < 8; i++)
+        if (color.A <= 2 || outerRadius <= 0.4f) return;
+
+        // Soft ambient radial aura behind larger stars
+        if (outerRadius >= 4f)
         {
-            var angle = i * MathF.PI / 4f - MathF.PI / 2f;
-            var r = (i % 2 == 0) ? outerRadius : inner;
-            pts[i] = new PointF(cx + MathF.Cos(angle) * r, cy + MathF.Sin(angle) * r);
+            var auraR = outerRadius * 1.65f;
+            using var auraPath = new GraphicsPath();
+            auraPath.AddEllipse(cx - auraR, cy - auraR, auraR * 2f, auraR * 2f);
+            using var auraBrush = new PathGradientBrush(auraPath)
+            {
+                CenterColor = Color.FromArgb((int)(color.A * 0.28f), color),
+                SurroundColors = [Color.FromArgb(0, color)]
+            };
+            g.FillPath(auraBrush, auraPath);
         }
 
-        using var path = new GraphicsPath();
-        path.AddClosedCurve(pts, 0.22f);
-        using var brush = new SolidBrush(color);
-        g.FillPath(brush, path);
+        // Smooth pearlescent radial gradient from bright white-tinted core to rich tip color
+        using var path = CreateSparklePath(cx, cy, outerRadius);
+        var coreColor = Color.FromArgb(
+            color.A,
+            Math.Min(255, color.R + 125),
+            Math.Min(255, color.G + 125),
+            Math.Min(255, color.B + 125));
+
+        using var pgb = new PathGradientBrush(path)
+        {
+            CenterPoint = new PointF(cx, cy),
+            CenterColor = coreColor,
+            SurroundColors = [color]
+        };
+        g.FillPath(pgb, path);
+    }
+
+    public static void DrawOrbitingStarCluster(Graphics g, float cx, float cy, float phase, Color primary, Color secondary, Color tertiary, float scale = 1f)
+    {
+        var centerR = (6.6f + MathF.Sin(phase * 1.4f) * 0.65f) * scale;
+        DrawFourPointStar(g, cx, cy, centerR, primary);
+
+        var orbitR = 11.2f * scale;
+        for (var i = 0; i < 3; i++)
+        {
+            var a = phase + i * (MathF.PI * 2f / 3f);
+            var sx = cx + MathF.Cos(a) * orbitR;
+            var sy = cy + MathF.Sin(a) * orbitR;
+            var twinkle = 0.78f + 0.22f * MathF.Sin(phase * 1.8f + i * 2.1f);
+            var smallR = 2.9f * twinkle * scale;
+            var baseCol = i switch
+            {
+                0 => secondary,
+                1 => tertiary,
+                _ => primary
+            };
+            var col = Color.FromArgb((int)(baseCol.A * (0.65f + 0.35f * twinkle)), baseCol);
+            DrawFourPointStar(g, sx, sy, smallR, col);
+        }
     }
 
     public static void DrawTwinklingStarCluster(Graphics g, float x, float y, float phase, Color primary, Color secondary)
     {
-        var s1 = 6.2f + MathF.Sin(phase) * 1.1f;
-        var s2 = 3.2f + MathF.Cos(phase * 1.4f) * 0.8f;
-        var s3 = 2.2f + MathF.Sin(phase * 1.8f + 1.2f) * 0.6f;
+        var s1 = 6.8f + MathF.Sin(phase) * 0.8f;
+        var s2 = 3.6f + MathF.Cos(phase * 1.4f) * 0.65f;
+        var s3 = 2.5f + MathF.Sin(phase * 1.8f + 1.2f) * 0.45f;
 
         DrawFourPointStar(g, x + 7, y + 8, s1, primary);
-        DrawFourPointStar(g, x + 15, y + 3.5f, s2, secondary);
-        DrawFourPointStar(g, x + 16.5f, y + 12.5f, s3, Color.FromArgb(190, primary));
+        DrawFourPointStar(g, x + 15.5f, y + 3.2f, s2, secondary);
+        DrawFourPointStar(g, x + 17f, y + 12.8f, s3, Color.FromArgb(210, primary));
     }
 
     public static void DrawCheckmark(Graphics g, float x, float y, float size, Color color, float progress = 1f)

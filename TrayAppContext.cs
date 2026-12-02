@@ -32,7 +32,7 @@ public sealed class TrayAppContext : ApplicationContext
         _trayIcon = new NotifyIcon
         {
             Icon = _appIcon,
-            Text = $"QuickTranslate AI ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})",
+            Text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})",
             Visible = true,
             ContextMenuStrip = BuildContextMenu()
         };
@@ -56,7 +56,7 @@ public sealed class TrayAppContext : ApplicationContext
         {
             _trayIcon.ShowBalloonTip(
                 4000,
-                "QuickTranslate AI",
+                "NativKey",
                 "Welcome! Add your personal Google AI Studio API key in Settings to get started.",
                 ToolTipIcon.Info);
             OpenSettings();
@@ -114,7 +114,7 @@ public sealed class TrayAppContext : ApplicationContext
     {
         _settings.NativeLanguage = language;
         _settings.Save();
-        _trayIcon.Text = $"QuickTranslate AI ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
+        _trayIcon.Text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
         UpdateMenuChecks();
     }
 
@@ -122,7 +122,7 @@ public sealed class TrayAppContext : ApplicationContext
     {
         _settings.TargetLanguage = language;
         _settings.Save();
-        _trayIcon.Text = $"QuickTranslate AI ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
+        _trayIcon.Text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
         UpdateMenuChecks();
     }
 
@@ -188,7 +188,7 @@ public sealed class TrayAppContext : ApplicationContext
             var (capturedText, accessDenied) = await CaptureActiveTextAsync(allowSelectAll: isEditable);
             if (accessDenied)
             {
-                _statusPill.ShowStatus("Target app is elevated (Run QuickTranslate as Admin)", StatusPillKind.Error, cursorAnchor, 2800);
+                _statusPill.ShowStatus("Target app is elevated (Run NativKey as Admin)", StatusPillKind.Error, cursorAnchor, 2800);
                 if (previousClipboard is not null) SafeClipboardSetText(previousClipboard);
                 return;
             }
@@ -219,7 +219,7 @@ public sealed class TrayAppContext : ApplicationContext
                 return;
             }
 
-            _trayIcon.Text = "QuickTranslate AI - Translating...";
+            _trayIcon.Text = "NativKey - Translating...";
             _statusPill.ShowStatus($"Translating to {targetLang}...", StatusPillKind.Loading, cursorAnchor);
 
             var sw = Stopwatch.StartNew();
@@ -265,7 +265,7 @@ public sealed class TrayAppContext : ApplicationContext
         }
         finally
         {
-            _trayIcon.Text = $"QuickTranslate AI ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
+            _trayIcon.Text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
             _isTranslating = false;
         }
     }
@@ -353,7 +353,7 @@ public sealed class TrayAppContext : ApplicationContext
         {
             RegisterHotkeys();
             UpdateMenuChecks();
-            _trayIcon.Text = $"QuickTranslate AI ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
+            _trayIcon.Text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
         }
         _openSettingsForm.Dispose();
         _openSettingsForm = null;
