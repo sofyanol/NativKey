@@ -167,4 +167,33 @@ internal static class VectorIcons
         g.DrawLine(pen, cx - radius, cy - radius, cx + radius, cy + radius);
         g.DrawLine(pen, cx + radius, cy - radius, cx - radius, cy + radius);
     }
+
+    public static void DrawGearIcon(Graphics g, float cx, float cy, float radius, Color color)
+    {
+        if (color.A <= 2 || radius <= 1f) return;
+
+        using var pen = new Pen(color, 1.45f)
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round
+        };
+
+        // 6 gear teeth
+        var innerR = radius * 0.66f;
+        var outerR = radius;
+        for (var i = 0; i < 6; i++)
+        {
+            var angle = i * (MathF.PI / 3f);
+            var cos = MathF.Cos(angle);
+            var sin = MathF.Sin(angle);
+            g.DrawLine(pen, cx + cos * innerR, cy + sin * innerR, cx + cos * outerR, cy + sin * outerR);
+        }
+
+        // Outer ring & center hole
+        var ringR = radius * 0.62f;
+        g.DrawEllipse(pen, cx - ringR, cy - ringR, ringR * 2f, ringR * 2f);
+        var dotR = radius * 0.22f;
+        using var dotBrush = new SolidBrush(color);
+        g.FillEllipse(dotBrush, cx - dotR, cy - dotR, dotR * 2f, dotR * 2f);
+    }
 }

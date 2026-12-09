@@ -175,6 +175,9 @@ internal static class NativeMethods
     public static extern bool DeleteObject(nint hObject);
 
     [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool DestroyIcon(nint hIcon);
+
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
     [DllImport("user32.dll")]
@@ -202,6 +205,8 @@ internal static class NativeMethods
     private const int UIA_ValueIsReadOnlyPropertyId = 30046;
     private const int UIA_EditControlTypeId = 50004;
     private const int UIA_ComboBoxControlTypeId = 50003;
+    private const int UIA_DocumentControlTypeId = 50030;
+    private static IUIAutomation? _cachedUia;
 
     [ComImport, Guid("30CBE57D-D9D0-452A-AB13-7AC5AC4825EE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IUIAutomation
@@ -231,9 +236,13 @@ internal static class NativeMethods
     {
         try
         {
-            var type = Type.GetTypeFromCLSID(ClsidCUIAutomation);
-            if (type is null) return false;
-            var uia = (IUIAutomation?)Activator.CreateInstance(type);
+            if (_cachedUia is null)
+            {
+                var type = Type.GetTypeFromCLSID(ClsidCUIAutomation);
+                if (type is null) return false;
+                _cachedUia = (IUIAutomation?)Activator.CreateInstance(type);
+            }
+            var uia = _cachedUia;
             if (uia is null) return false;
 
             if (uia.GetFocusedElement(out var elem) != 0 || elem is null)
@@ -251,10 +260,20 @@ internal static class NativeMethods
                     }
                     return true;
                 }
+
+                // Rich editors / Electron & Chromium contenteditable inputs often report Document with ValueIsReadOnly == false
+                if (ct == UIA_DocumentControlTypeId)
+                {
+                    if (elem.GetCurrentPropertyValue(UIA_ValueIsReadOnlyPropertyId, out var roObj) == 0 && roObj is bool ro && !ro)
+                    {
+                        return true;
+                    }
+                }
             }
         }
         catch
         {
+            _cachedUia = null;
             // Fall back to false (Reader) if UIA fails.
         }
 

@@ -14,9 +14,14 @@ public sealed class TrayAppContext : ApplicationContext
 
     private ToolStripMenuItem _casualModeItem = null!;
     private ToolStripMenuItem _proModeItem = null!;
+    private ToolStripMenuItem _swapLangItem = null!;
+    private ToolStripMenuItem _historyMenu = null!;
     private ToolStripMenuItem _updateMenuItem = null!;
     private readonly List<ToolStripMenuItem> _nativeLangItems = [];
     private readonly List<ToolStripMenuItem> _langItems = [];
+    private readonly LinkedList<(string TargetLang, string Text)> _history = [];
+    private const int MaxHistoryItems = 15;
+    private SmartReaderPopup? _activeReader;
     private SettingsForm? _openSettingsForm;
     private UpdateInfo? _availableUpdate;
     private System.Windows.Forms.Timer? _periodicUpdateTimer;
@@ -32,7 +37,7 @@ public sealed class TrayAppContext : ApplicationContext
         _trayIcon = new NotifyIcon
         {
             Icon = _appIcon,
-            Text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})",
+            Text = FormatTrayTooltip(),
             Visible = true,
             ContextMenuStrip = BuildContextMenu()
         };
@@ -73,29 +78,41 @@ public sealed class TrayAppContext : ApplicationContext
         modeMenu.DropDownItems.AddRange([_casualModeItem, _proModeItem]);
 
         var nativeMenu = new ToolStripMenuItem("My Native Language");
-        foreach (var lang in AppSettings.SupportedLanguages)
+        foreach (var lang in AppSettings.PopularLanguages)
         {
             var item = new ToolStripMenuItem(lang, null, (_, _) => SetNativeLanguage(lang));
             _nativeLangItems.Add(item);
             nativeMenu.DropDownItems.Add(item);
         }
+        nativeMenu.DropDownItems.Add(new ToolStripSeparator());
+        nativeMenu.DropDownItems.Add(new ToolStripMenuItem("All 55+ Languages (Settings)...", null, (_, _) => OpenSettings()));
 
         var langMenu = new ToolStripMenuItem("Translate To");
-        foreach (var lang in AppSettings.SupportedLanguages)
+        foreach (var lang in AppSettings.PopularLanguages)
         {
             var item = new ToolStripMenuItem(lang, null, (_, _) => SetTargetLanguage(lang));
             _langItems.Add(item);
             langMenu.DropDownItems.Add(item);
         }
+        langMenu.DropDownItems.Add(new ToolStripSeparator());
+        langMenu.DropDownItems.Add(new ToolStripMenuItem("All 55+ Languages (Settings)...", null, (_, _) => OpenSettings()));
 
         var settingsItem = new ToolStripMenuItem("Settings...", null, (_, _) => OpenSettings());
+        var guideItem = new ToolStripMenuItem("Guide / تعليمات", null, (_, _) => OpenGuide());
+        _swapLangItem = new ToolStripMenuItem($"Swap ({_settings.NativeLanguage} ⇄ {_settings.TargetLanguage})", null, (_, _) => SwapLanguages());
+        _historyMenu = new ToolStripMenuItem("Recent Translations");
+        RebuildHistoryMenu();
         _updateMenuItem = new ToolStripMenuItem($"Check for Updates (v{AutoUpdater.CurrentVersion.ToString(3)})", null, (_, _) => _ = HandleUpdateMenuClickAsync());
         var exitItem = new ToolStripMenuItem("Exit", null, (_, _) => ExitApplication());
 
+        menu.Items.Add(_swapLangItem);
         menu.Items.Add(nativeMenu);
         menu.Items.Add(langMenu);
         menu.Items.Add(modeMenu);
+        menu.Items.Add(_historyMenu);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(settingsItem);
+        menu.Items.Add(guideItem);
         menu.Items.Add(_updateMenuItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
@@ -103,10 +120,85 @@ public sealed class TrayAppContext : ApplicationContext
         return menu;
     }
 
+    private string FormatTrayTooltip()
+    {
+        var tone = _settings.DefaultStyle == TranslationStyle.Professional ? "Pro" : "Casual";
+        var text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage} · {tone})";
+        return text.Length > 63 ? text[..63] : text;
+    }
+
+    private void OpenGuide()
+    {
+        using var guide = new GuideForm(_settings.QuickHotkey);
+        guide.ShowDialog();
+    }
+
+    private void SwapLanguages()
+    {
+        (_settings.NativeLanguage, _settings.TargetLanguage) = (_settings.TargetLanguage, _settings.NativeLanguage);
+        _settings.Save();
+        _trayIcon.Text = FormatTrayTooltip();
+        UpdateMenuChecks();
+        _statusPill.ShowStatus($"Swapped: {_settings.NativeLanguage} ↔ {_settings.TargetLanguage}", StatusPillKind.Success, Cursor.Position, 1100);
+    }
+
+    private void RecordHistory(string targetLang, string translatedText)
+    {
+        var clean = translatedText.Trim();
+        if (string.IsNullOrWhiteSpace(clean)) return;
+
+        // Deduplicate if same text already exists at top
+        if (_history.First is { } first && string.Equals(first.Value.Text, clean, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _history.AddFirst((targetLang, clean));
+        while (_history.Count > MaxHistoryItems)
+        {
+            _history.RemoveLast();
+        }
+        RebuildHistoryMenu();
+    }
+
+    private void RebuildHistoryMenu()
+    {
+        _historyMenu.DropDownItems.Clear();
+
+        if (_history.Count == 0)
+        {
+            var empty = new ToolStripMenuItem("No translations yet") { Enabled = false };
+            _historyMenu.DropDownItems.Add(empty);
+            return;
+        }
+
+        foreach (var (lang, text) in _history)
+        {
+            var oneLine = string.Join(" ", text.Replace("\r", " ").Replace("\n", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            var preview = oneLine.Length > 48 ? oneLine[..48] + "..." : oneLine;
+            var label = $"[{lang}] {preview}".Replace("&", "&&");
+            var fullText = text;
+            var item = new ToolStripMenuItem(label, null, (_, _) =>
+            {
+                SafeClipboardSetText(fullText);
+                _statusPill.ShowStatus("Copied from history", StatusPillKind.Success, Cursor.Position, 1100);
+            });
+            _historyMenu.DropDownItems.Add(item);
+        }
+
+        _historyMenu.DropDownItems.Add(new ToolStripSeparator());
+        _historyMenu.DropDownItems.Add(new ToolStripMenuItem("Clear History", null, (_, _) =>
+        {
+            _history.Clear();
+            RebuildHistoryMenu();
+        }));
+    }
+
     private void SetDefaultStyle(TranslationStyle style)
     {
         _settings.DefaultStyle = style;
         _settings.Save();
+        _trayIcon.Text = FormatTrayTooltip();
         UpdateMenuChecks();
     }
 
@@ -114,7 +206,7 @@ public sealed class TrayAppContext : ApplicationContext
     {
         _settings.NativeLanguage = language;
         _settings.Save();
-        _trayIcon.Text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
+        _trayIcon.Text = FormatTrayTooltip();
         UpdateMenuChecks();
     }
 
@@ -122,12 +214,13 @@ public sealed class TrayAppContext : ApplicationContext
     {
         _settings.TargetLanguage = language;
         _settings.Save();
-        _trayIcon.Text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
+        _trayIcon.Text = FormatTrayTooltip();
         UpdateMenuChecks();
     }
 
     private void UpdateMenuChecks()
     {
+        _swapLangItem.Text = $"Swap ({_settings.NativeLanguage} ⇄ {_settings.TargetLanguage})";
         _casualModeItem.Checked = _settings.DefaultStyle != TranslationStyle.Professional;
         _proModeItem.Checked = _settings.DefaultStyle == TranslationStyle.Professional;
 
@@ -207,6 +300,11 @@ public sealed class TrayAppContext : ApplicationContext
             if (openReader)
             {
                 if (previousClipboard is not null) SafeClipboardSetText(previousClipboard);
+                if (_activeReader is { IsDisposed: false, IsPinned: false })
+                {
+                    _activeReader.BeginClose();
+                }
+
                 var reader = new SmartReaderPopup(
                     cursorAnchor,
                     capturedText,
@@ -214,13 +312,17 @@ public sealed class TrayAppContext : ApplicationContext
                     targetLang,
                     _translator,
                     _settings.ApiKey,
-                    _settings.Model);
+                    _settings.Model,
+                    RecordHistory,
+                    OpenSettings);
+                _activeReader = reader;
                 reader.Show();
                 return;
             }
 
+            var isPro = effectiveStyle == TranslationStyle.Professional;
             _trayIcon.Text = "NativKey - Translating...";
-            _statusPill.ShowStatus($"Translating to {targetLang}...", StatusPillKind.Loading, cursorAnchor);
+            _statusPill.ShowStatus($"Translating to {targetLang}...", StatusPillKind.Loading, cursorAnchor, isPro: isPro);
 
             var sw = Stopwatch.StartNew();
             var translated = await _translator.TranslateAsync(
@@ -231,6 +333,7 @@ public sealed class TrayAppContext : ApplicationContext
                 _settings.Model);
             sw.Stop();
 
+            RecordHistory(targetLang, translated);
             AppLogger.Info($"Translated ({effectiveStyle} -> {targetLang}, {_settings.Model}) in {sw.ElapsedMilliseconds}ms.");
 
             if (targetWindow != 0 && NativeMethods.GetForegroundWindow() != targetWindow)
@@ -265,7 +368,7 @@ public sealed class TrayAppContext : ApplicationContext
         }
         finally
         {
-            _trayIcon.Text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
+            _trayIcon.Text = FormatTrayTooltip();
             _isTranslating = false;
         }
     }
@@ -344,16 +447,48 @@ public sealed class TrayAppContext : ApplicationContext
     {
         if (_openSettingsForm is { IsDisposed: false })
         {
+            _openSettingsForm.TopMost = true;
             _openSettingsForm.Activate();
+            _openSettingsForm.BringToFront();
+            NativeMethods.SetForegroundWindow(_openSettingsForm.Handle);
+            _openSettingsForm.TopMost = false;
             return;
         }
 
-        _openSettingsForm = new SettingsForm(_settings);
+        _openSettingsForm = new SettingsForm(
+            _settings,
+            _availableUpdate,
+            found =>
+            {
+                _availableUpdate = found;
+                _updateMenuItem.Text = $"Update Available ({found.TagName}) — Click to Install";
+            },
+            async update =>
+            {
+                var shouldExit = await AutoUpdater.DownloadAndApplyAsync(update);
+                if (shouldExit)
+                {
+                    ExitApplication();
+                }
+            });
+
+        // Ensure Settings pops reliably to the foreground even when triggered from the floating Smart Reader
+        _openSettingsForm.TopMost = true;
+        _openSettingsForm.Shown += (_, _) =>
+        {
+            if (_openSettingsForm is { IsDisposed: false })
+            {
+                NativeMethods.SetForegroundWindow(_openSettingsForm.Handle);
+                _openSettingsForm.Activate();
+                _openSettingsForm.TopMost = false;
+            }
+        };
+
         if (_openSettingsForm.ShowDialog() == DialogResult.OK)
         {
             RegisterHotkeys();
             UpdateMenuChecks();
-            _trayIcon.Text = $"NativKey ({_settings.NativeLanguage} ↔ {_settings.TargetLanguage})";
+            _trayIcon.Text = FormatTrayTooltip();
         }
         _openSettingsForm.Dispose();
         _openSettingsForm = null;
@@ -440,8 +575,9 @@ public sealed class TrayAppContext : ApplicationContext
                     _trayIcon.ShowBalloonTip(
                         6000,
                         "NativKey Update Available",
-                        $"Version {update.TagName} is ready! Click here to update automatically.",
+                        $"Version {update.TagName} is ready! Click here or open Settings to install.",
                         ToolTipIcon.Info);
+                    _statusPill.ShowStatus($"Update {update.TagName} available! Open Settings to install", StatusPillKind.Success, Cursor.Position, 3500);
                 }
                 else
                 {
@@ -533,6 +669,14 @@ public sealed class TrayAppContext : ApplicationContext
         VectorIcons.DrawFourPointStar(g, 23.5f, 8.5f, 3.8f, Color.FromArgb(230, 255, 255, 255));
 
         var hIcon = bmp.GetHicon();
-        return Icon.FromHandle(hIcon);
+        try
+        {
+            using var temp = Icon.FromHandle(hIcon);
+            return (Icon)temp.Clone();
+        }
+        finally
+        {
+            NativeMethods.DestroyIcon(hIcon);
+        }
     }
 }

@@ -9,7 +9,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>QuickTranslateAI-Setup</AssemblyName>
     <Product>QuickTranslate AI Setup</Product>
-    <Version>3.0.0</Version>
+    <Version>3.1.0</Version>
     <ApplicationIcon>..\assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 

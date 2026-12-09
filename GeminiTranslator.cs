@@ -1,12 +1,15 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 
 namespace QuickTranslateAI;
 
 public sealed class GeminiTranslator
 {
+    private const int MaxCacheEntries = 250;
+
     private static readonly HttpClient Http = new()
     {
         Timeout = TimeSpan.FromSeconds(60)
@@ -24,11 +27,80 @@ public sealed class GeminiTranslator
 
     private static readonly ConcurrentDictionary<string, DateTime> CooldownUntil = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly record struct CacheKey(string Text, string TargetLanguage, TranslationStyle Style, bool ForReader);
+    private sealed class CacheEntry(string value)
+    {
+        public string Value { get; } = value;
+        public long LastAccessedTicks = Environment.TickCount64;
+    }
+
+    private static readonly ConcurrentDictionary<CacheKey, CacheEntry> TranslationCache = new();
+
+    private static bool TryGetCached(CacheKey key, out string translated)
+    {
+        if (TranslationCache.TryGetValue(key, out var entry))
+        {
+            entry.LastAccessedTicks = Environment.TickCount64;
+            translated = entry.Value;
+            return true;
+        }
+        translated = string.Empty;
+        return false;
+    }
+
+    private static void PutCache(CacheKey key, string translated)
+    {
+        if (string.IsNullOrWhiteSpace(translated) || key.Text.Length > 4000) return;
+
+        TranslationCache[key] = new CacheEntry(translated);
+        if (TranslationCache.Count > MaxCacheEntries)
+        {
+            // Evict oldest 40 entries
+            foreach (var oldKey in TranslationCache
+                .OrderBy(kv => kv.Value.LastAccessedTicks)
+                .Take(40)
+                .Select(kv => kv.Key)
+                .ToList())
+            {
+                TranslationCache.TryRemove(oldKey, out _);
+            }
+        }
+    }
+
+    public static void ClearCache() => TranslationCache.Clear();
+
     public static bool ContainsArabic(string text)
     {
         foreach (var ch in text)
         {
             if (ch is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\u08A0' and <= '\u08FF')
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static bool IsRtlLanguage(string language)
+    {
+        if (string.IsNullOrWhiteSpace(language)) return false;
+        return language.StartsWith("Arabic", StringComparison.OrdinalIgnoreCase)
+            || language.StartsWith("Persian", StringComparison.OrdinalIgnoreCase)
+            || language.StartsWith("Farsi", StringComparison.OrdinalIgnoreCase)
+            || language.StartsWith("Urdu", StringComparison.OrdinalIgnoreCase)
+            || language.StartsWith("Hebrew", StringComparison.OrdinalIgnoreCase)
+            || language.StartsWith("Kurdish", StringComparison.OrdinalIgnoreCase)
+            || language.StartsWith("Pashto", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool ContainsRtlScript(string text)
+    {
+        foreach (var ch in text)
+        {
+            if (ch is (>= '\u0590' and <= '\u05FF') // Hebrew
+                or (>= '\u0600' and <= '\u06FF')    // Arabic / Persian / Urdu / Kurdish / Pashto
+                or (>= '\u0750' and <= '\u077F')
+                or (>= '\u08A0' and <= '\u08FF'))
             {
                 return true;
             }
@@ -53,19 +125,30 @@ public sealed class GeminiTranslator
             return (target, !isEditable);
         }
 
-        // Script-aware detection for non-Latin native languages (Arabic, Japanese, Korean, Chinese, Russian)
-        if (native.Equals("Arabic", StringComparison.OrdinalIgnoreCase))
+        // Script-aware detection for non-Latin native languages across world scripts
+        if (native.StartsWith("Arabic", StringComparison.OrdinalIgnoreCase)
+            || native.StartsWith("Persian", StringComparison.OrdinalIgnoreCase)
+            || native.StartsWith("Farsi", StringComparison.OrdinalIgnoreCase)
+            || native.StartsWith("Urdu", StringComparison.OrdinalIgnoreCase)
+            || native.StartsWith("Pashto", StringComparison.OrdinalIgnoreCase)
+            || native.StartsWith("Kurdish", StringComparison.OrdinalIgnoreCase))
         {
             return ContainsArabic(sourceText) ? (target, false) : (native, true);
         }
 
-        if (native.Equals("Japanese", StringComparison.OrdinalIgnoreCase))
+        if (native.StartsWith("Hebrew", StringComparison.OrdinalIgnoreCase))
+        {
+            var hasHe = sourceText.Any(c => c is >= '\u0590' and <= '\u05FF');
+            return hasHe ? (target, false) : (native, true);
+        }
+
+        if (native.StartsWith("Japanese", StringComparison.OrdinalIgnoreCase))
         {
             var hasJp = sourceText.Any(c => c is >= '\u3040' and <= '\u30FF' or >= '\u4E00' and <= '\u9FFF');
             return hasJp ? (target, false) : (native, true);
         }
 
-        if (native.Equals("Korean", StringComparison.OrdinalIgnoreCase))
+        if (native.StartsWith("Korean", StringComparison.OrdinalIgnoreCase))
         {
             var hasKo = sourceText.Any(c => c is >= '\uAC00' and <= '\uD7AF' or >= '\u1100' and <= '\u11FF');
             return hasKo ? (target, false) : (native, true);
@@ -77,16 +160,47 @@ public sealed class GeminiTranslator
             return hasZh ? (target, false) : (native, true);
         }
 
-        if (native.Equals("Russian", StringComparison.OrdinalIgnoreCase))
+        if (native.StartsWith("Russian", StringComparison.OrdinalIgnoreCase)
+            || native.StartsWith("Ukrainian", StringComparison.OrdinalIgnoreCase)
+            || native.StartsWith("Bulgarian", StringComparison.OrdinalIgnoreCase)
+            || native.StartsWith("Serbian", StringComparison.OrdinalIgnoreCase)
+            || native.StartsWith("Kazakh", StringComparison.OrdinalIgnoreCase))
         {
-            var hasRu = sourceText.Any(c => c is >= '\u0400' and <= '\u04FF');
-            return hasRu ? (target, false) : (native, true);
+            var hasCyr = sourceText.Any(c => c is >= '\u0400' and <= '\u04FF');
+            return hasCyr ? (target, false) : (native, true);
         }
 
-        // For Latin-script native languages (English, French, Spanish, German, Turkish, etc.):
-        // Non-Latin script (e.g., Arabic/Japanese/Cyrillic) is definitely foreign -> translate to Native in Reader.
-        var hasNonLatin = ContainsArabic(sourceText) ||
-            sourceText.Any(c => c is >= '\u0400' and <= '\u04FF' or >= '\u3040' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7AF');
+        if (native.StartsWith("Hindi", StringComparison.OrdinalIgnoreCase))
+        {
+            var hasHi = sourceText.Any(c => c is >= '\u0900' and <= '\u097F');
+            return hasHi ? (target, false) : (native, true);
+        }
+
+        if (native.StartsWith("Bengali", StringComparison.OrdinalIgnoreCase))
+        {
+            var hasBn = sourceText.Any(c => c is >= '\u0980' and <= '\u09FF');
+            return hasBn ? (target, false) : (native, true);
+        }
+
+        if (native.StartsWith("Thai", StringComparison.OrdinalIgnoreCase))
+        {
+            var hasTh = sourceText.Any(c => c is >= '\u0E00' and <= '\u0E7F');
+            return hasTh ? (target, false) : (native, true);
+        }
+
+        if (native.StartsWith("Greek", StringComparison.OrdinalIgnoreCase))
+        {
+            var hasEl = sourceText.Any(c => c is >= '\u0370' and <= '\u03FF');
+            return hasEl ? (target, false) : (native, true);
+        }
+
+        // For Latin-script native languages (English, French, Spanish, German, Turkish, Indonesian, etc.):
+        // Any non-Latin script is definitely foreign -> translate to Native in Reader.
+        var hasNonLatin = ContainsRtlScript(sourceText) ||
+            sourceText.Any(c => c is (>= '\u0370' and <= '\u052F')
+                or (>= '\u0900' and <= '\u0E7F')
+                or (>= '\u3040' and <= '\u9FFF')
+                or (>= '\uAC00' and <= '\uD7AF'));
         if (hasNonLatin)
         {
             return (native, true);
@@ -124,24 +238,8 @@ public sealed class GeminiTranslator
             """;
     }
 
-    public async Task<string> TranslateAsync(
-        string text,
-        TranslationStyle style,
-        string targetLanguage,
-        string apiKey,
-        string model,
-        bool forReader = false,
-        CancellationToken ct = default)
+    private static List<string> GetActiveCandidates(string model)
     {
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            throw new InvalidOperationException("Google AI API key is missing. Open Settings to add it.");
-        }
-
-        var lang = string.IsNullOrWhiteSpace(targetLanguage) ? "English" : targetLanguage.Trim();
-        var systemPrompt = BuildSystemPrompt(lang, style, forReader);
-
-        // Build ordered candidate list: preferred model first, then fallbacks (skipping models in cooldown).
         var now = DateTime.UtcNow;
         var ordered = new List<string>();
         if (!string.IsNullOrWhiteSpace(model)) ordered.Add(model);
@@ -157,51 +255,13 @@ public sealed class GeminiTranslator
             .Where(m => !CooldownUntil.TryGetValue(m, out var until) || until <= now)
             .ToList();
 
-        // If every model was in cooldown, try them all anyway.
-        if (activeCandidates.Count == 0)
-        {
-            activeCandidates = ordered;
-        }
-
-        string? lastFriendlyError = null;
-
-        foreach (var candidate in activeCandidates)
-        {
-            try
-            {
-                var result = await CallModelAsync(candidate, systemPrompt, text, apiKey, ct);
-                if (!string.Equals(candidate, model, StringComparison.OrdinalIgnoreCase))
-                {
-                    AppLogger.Info($"Auto-fallback succeeded using {candidate} (preferred {model} unavailable).");
-                }
-                return result;
-            }
-            catch (ModelUnavailableException ex)
-            {
-                // Put 429/404 in cooldown for 10 mins, 503/408 for 45s so next call is instant.
-                var cooldown = ex.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.RequestTimeout
-                    ? TimeSpan.FromSeconds(45)
-                    : TimeSpan.FromMinutes(10);
-                CooldownUntil[candidate] = DateTime.UtcNow + cooldown;
-                lastFriendlyError = ex.Message;
-                AppLogger.Info($"Model {candidate} skipped ({(int)ex.StatusCode}); trying next fallback.");
-            }
-        }
-
-        throw new InvalidOperationException(lastFriendlyError ?? "All Google AI models are temporarily busy. Try again shortly.");
+        return activeCandidates.Count == 0 ? ordered : activeCandidates;
     }
 
-    private static async Task<string> CallModelAsync(
-        string model,
-        string systemPrompt,
-        string userText,
-        string apiKey,
-        CancellationToken ct)
+    private static object BuildRequestBody(string model, string systemPrompt, string userText)
     {
-        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey.Trim())}";
-
         var isGemma = model.StartsWith("gemma", StringComparison.OrdinalIgnoreCase);
-        object requestBody = isGemma
+        return isGemma
             ? new
             {
                 contents = new[]
@@ -230,6 +290,244 @@ public sealed class GeminiTranslator
                 },
                 generationConfig = new { temperature = 0.25 }
             };
+    }
+
+    private static void RecordModelCooldown(string candidate, ModelUnavailableException ex)
+    {
+        // Put 429/404 in cooldown for 10 mins, 503/408 for 45s so next call is instant.
+        var cooldown = ex.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.RequestTimeout
+            ? TimeSpan.FromSeconds(45)
+            : TimeSpan.FromMinutes(10);
+        CooldownUntil[candidate] = DateTime.UtcNow + cooldown;
+        AppLogger.Info($"Model {candidate} skipped ({(int)ex.StatusCode}); trying next fallback.");
+    }
+
+    public async Task<string> TranslateAsync(
+        string text,
+        TranslationStyle style,
+        string targetLanguage,
+        string apiKey,
+        string model,
+        bool forReader = false,
+        CancellationToken ct = default,
+        bool bypassCache = false)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException("Google AI API key is missing. Open Settings to add it.");
+        }
+
+        var lang = string.IsNullOrWhiteSpace(targetLanguage) ? "English" : targetLanguage.Trim();
+        var cacheKey = new CacheKey(text.Trim(), lang.ToLowerInvariant(), style, forReader);
+        if (!bypassCache && TryGetCached(cacheKey, out var cached))
+        {
+            AppLogger.Info($"Cache hit ({style} -> {lang}, reader={forReader}).");
+            return cached;
+        }
+
+        var systemPrompt = BuildSystemPrompt(lang, style, forReader);
+        var activeCandidates = GetActiveCandidates(model);
+        string? lastFriendlyError = null;
+
+        foreach (var candidate in activeCandidates)
+        {
+            try
+            {
+                var result = await CallModelAsync(candidate, systemPrompt, text, apiKey, ct);
+                if (!string.Equals(candidate, model, StringComparison.OrdinalIgnoreCase))
+                {
+                    AppLogger.Info($"Auto-fallback succeeded using {candidate} (preferred {model} unavailable).");
+                }
+                PutCache(cacheKey, result);
+                return result;
+            }
+            catch (ModelUnavailableException ex)
+            {
+                RecordModelCooldown(candidate, ex);
+                lastFriendlyError = ex.Message;
+            }
+        }
+
+        throw new InvalidOperationException(lastFriendlyError ?? "All Google AI models are temporarily busy. Try again shortly.");
+    }
+
+    public async Task<string> TranslateStreamAsync(
+        string text,
+        TranslationStyle style,
+        string targetLanguage,
+        string apiKey,
+        string model,
+        Action<string> onPartialText,
+        bool forReader = true,
+        CancellationToken ct = default,
+        bool bypassCache = false)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException("Google AI API key is missing. Open Settings to add it.");
+        }
+
+        var lang = string.IsNullOrWhiteSpace(targetLanguage) ? "English" : targetLanguage.Trim();
+        var cacheKey = new CacheKey(text.Trim(), lang.ToLowerInvariant(), style, forReader);
+        if (!bypassCache && TryGetCached(cacheKey, out var cached))
+        {
+            AppLogger.Info($"Stream cache hit ({style} -> {lang}, reader={forReader}).");
+            onPartialText(cached);
+            return cached;
+        }
+
+        var systemPrompt = BuildSystemPrompt(lang, style, forReader);
+        var activeCandidates = GetActiveCandidates(model);
+        string? lastFriendlyError = null;
+
+        foreach (var candidate in activeCandidates)
+        {
+            try
+            {
+                var result = await StreamModelAsync(candidate, systemPrompt, text, apiKey, onPartialText, ct);
+                if (!string.Equals(candidate, model, StringComparison.OrdinalIgnoreCase))
+                {
+                    AppLogger.Info($"Stream auto-fallback succeeded using {candidate} (preferred {model} unavailable).");
+                }
+                PutCache(cacheKey, result);
+                return result;
+            }
+            catch (ModelUnavailableException ex)
+            {
+                RecordModelCooldown(candidate, ex);
+                lastFriendlyError = ex.Message;
+            }
+        }
+
+        throw new InvalidOperationException(lastFriendlyError ?? "All Google AI models are temporarily busy. Try again shortly.");
+    }
+
+    private static async Task<string> StreamModelAsync(
+        string model,
+        string systemPrompt,
+        string userText,
+        string apiKey,
+        Action<string> onPartialText,
+        CancellationToken ct)
+    {
+        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:streamGenerateContent?alt=sse&key={Uri.EscapeDataString(apiKey.Trim())}";
+        var requestBody = BuildRequestBody(model, systemPrompt, userText);
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = JsonContent.Create(requestBody)
+        };
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ModelUnavailableException(
+                HttpStatusCode.RequestTimeout,
+                "Translation timed out — the AI server took too long to respond. Please try again.");
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                var rawError = await response.Content.ReadAsStringAsync(ct);
+                var friendly = FormatFriendlyError(rawError, response.StatusCode);
+                if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.NotFound or HttpStatusCode.ServiceUnavailable)
+                {
+                    throw new ModelUnavailableException(response.StatusCode, friendly);
+                }
+
+                throw new InvalidOperationException(friendly);
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+
+            var sb = new StringBuilder();
+            while (!ct.IsCancellationRequested)
+            {
+                string? line;
+                try
+                {
+                    line = await reader.ReadLineAsync(ct);
+                }
+                catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    if (sb.Length > 0) break;
+                    throw new ModelUnavailableException(
+                        HttpStatusCode.RequestTimeout,
+                        "Translation timed out — the AI server took too long to respond. Please try again.");
+                }
+
+                if (line is null) break;
+                if (!line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
+
+                var jsonPayload = line[5..].Trim();
+                if (string.IsNullOrEmpty(jsonPayload) || jsonPayload == "[DONE]") continue;
+
+                try
+                {
+                    using var doc = JsonDocument.Parse(jsonPayload);
+                    var chunk = ExtractCandidateText(doc.RootElement);
+                    if (!string.IsNullOrEmpty(chunk))
+                    {
+                        sb.Append(chunk);
+                        onPartialText(sb.ToString().TrimStart());
+                    }
+                }
+                catch (JsonException)
+                {
+                    // Ignore malformed SSE fragments
+                }
+            }
+
+            var finalResult = sb.ToString().Trim();
+            if (!string.IsNullOrEmpty(finalResult))
+            {
+                return finalResult;
+            }
+        }
+
+        throw new InvalidOperationException("Gemini returned an empty response. Please try again.");
+    }
+
+    private static string? ExtractCandidateText(JsonElement root)
+    {
+        if (root.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
+        {
+            var first = candidates[0];
+            if (first.TryGetProperty("content", out var content) &&
+                content.TryGetProperty("parts", out var parts) &&
+                parts.GetArrayLength() > 0)
+            {
+                var sb = new StringBuilder();
+                foreach (var part in parts.EnumerateArray())
+                {
+                    if (part.TryGetProperty("text", out var textElem))
+                    {
+                        var s = textElem.GetString();
+                        if (!string.IsNullOrEmpty(s)) sb.Append(s);
+                    }
+                }
+                return sb.Length > 0 ? sb.ToString() : null;
+            }
+        }
+        return null;
+    }
+
+    private static async Task<string> CallModelAsync(
+        string model,
+        string systemPrompt,
+        string userText,
+        string apiKey,
+        CancellationToken ct)
+    {
+        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey.Trim())}";
+        var requestBody = BuildRequestBody(model, systemPrompt, userText);
 
         HttpResponseMessage response;
         string rawJson;
@@ -260,20 +558,10 @@ public sealed class GeminiTranslator
         }
 
         using var doc = JsonDocument.Parse(rawJson);
-        if (doc.RootElement.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
+        var result = ExtractCandidateText(doc.RootElement)?.Trim();
+        if (!string.IsNullOrEmpty(result))
         {
-            var first = candidates[0];
-            if (first.TryGetProperty("content", out var content) &&
-                content.TryGetProperty("parts", out var parts) &&
-                parts.GetArrayLength() > 0 &&
-                parts[0].TryGetProperty("text", out var textElem))
-            {
-                var result = textElem.GetString()?.Trim();
-                if (!string.IsNullOrEmpty(result))
-                {
-                    return result;
-                }
-            }
+            return result;
         }
 
         throw new InvalidOperationException("Gemini returned an empty response. Please try again.");
@@ -283,7 +571,7 @@ public sealed class GeminiTranslator
     {
         try
         {
-            var result = await TranslateAsync("السلام عليكم، كيف حالك؟", TranslationStyle.Casual, targetLanguage, apiKey, model, forReader: false, ct);
+            var result = await TranslateAsync("السلام عليكم، كيف حالك؟", TranslationStyle.Casual, targetLanguage, apiKey, model, forReader: false, ct, bypassCache: true);
             return (true, $"Connected! Sample: {result}");
         }
         catch (Exception ex)

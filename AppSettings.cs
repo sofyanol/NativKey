@@ -15,10 +15,10 @@ public sealed class AppSettings
     private const string StartupRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string StartupValueName = "QuickTranslateAI";
 
-    public static readonly string[] SupportedLanguages =
+    public static readonly string[] PopularLanguages =
     [
-        "English",
         "Arabic",
+        "English",
         "French",
         "Spanish",
         "German",
@@ -29,6 +29,65 @@ public sealed class AppSettings
         "Italian",
         "Portuguese",
         "Russian"
+    ];
+
+    public static readonly string[] SupportedLanguages =
+    [
+        "Arabic",
+        "English",
+        "French",
+        "Spanish",
+        "German",
+        "Turkish",
+        "Japanese",
+        "Korean",
+        "Chinese (Simplified)",
+        "Chinese (Traditional)",
+        "Italian",
+        "Portuguese",
+        "Russian",
+        "Hindi",
+        "Urdu",
+        "Persian (Farsi)",
+        "Indonesian",
+        "Malay",
+        "Thai",
+        "Vietnamese",
+        "Dutch",
+        "Polish",
+        "Swedish",
+        "Norwegian",
+        "Danish",
+        "Finnish",
+        "Greek",
+        "Czech",
+        "Slovak",
+        "Romanian",
+        "Hungarian",
+        "Ukrainian",
+        "Bulgarian",
+        "Serbian",
+        "Croatian",
+        "Hebrew",
+        "Bengali",
+        "Tamil",
+        "Telugu",
+        "Punjabi",
+        "Swahili",
+        "Filipino (Tagalog)",
+        "Somali",
+        "Kurdish",
+        "Pashto",
+        "Catalan",
+        "Georgian",
+        "Armenian",
+        "Azerbaijani",
+        "Kazakh",
+        "Uzbek",
+        "Amharic",
+        "Hausa",
+        "Afrikaans",
+        "Latin"
     ];
 
     public string ApiKey { get; set; } = string.Empty;
